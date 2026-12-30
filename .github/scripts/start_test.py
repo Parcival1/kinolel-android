@@ -136,8 +136,12 @@ def ablauf():
                   any(w in xml for w in ('nicht erreichbar', 'cannot be reached', 'nem érhető el')), protokoll()[-3:])
         finally:
             sperre(False)
-        cdp = cdp_verbinden(90)
-        merke('Server wieder da: App verbindet sich von selbst', cdp and warten(cdp, OVERLAY_WEG, 60))
+        # Die App baut die Seite neu auf: immer neu verbinden, die alte WebView verschwindet dabei
+        da, ende = False, time.time() + 120
+        while not da and time.time() < ende:
+            cdp = cdp_verbinden(20)
+            da = bool(cdp) and warten(cdp, OVERLAY_WEG, 8)
+        merke('Server wieder da: App verbindet sich von selbst', da)
         bild('start-5-wieder-da')
     finally:
         sperre(False)
