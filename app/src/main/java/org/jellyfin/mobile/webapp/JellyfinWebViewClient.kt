@@ -41,6 +41,8 @@ abstract class JellyfinWebViewClient(
     private val mainViewModel: MainViewModel,
     private val oberflaeche: Oberflaeche,
 ) : WebViewClientCompat() {
+    /** KinoLel: Startseite kam aus der App, der Server hat sich noch nicht gemeldet */
+    @Volatile private var wartetAufServer = false
 
     abstract fun onConnectedToWebapp()
 
@@ -81,6 +83,7 @@ abstract class JellyfinWebViewClient(
             // Load the chrome.cast.js library instead
             path.endsWith(Constants.CAST_SDK_PATH) -> assetsPathHandler.inject("native/chrome.cast.js")
             path.endsWith(Constants.SESSION_CAPABILITIES_PATH) -> {
+                wartetAufServer = false
                 coroutineScope.launch {
                     val credentials = suspendCoroutine { continuation ->
                         webView.evaluateJavascript(
@@ -118,7 +121,10 @@ abstract class JellyfinWebViewClient(
     /** KinoLel (Lel 30.12.2026): Dateien der Oberfläche aus der App statt vom Server (kinolel/Oberflaeche.kt) */
     private fun ausDerApp(request: WebResourceRequest): WebResourceResponse? {
         val antwort = oberflaeche.antwort(request) ?: return null
-        if (request.isForMainFrame) onStartseiteAusApp()
+        if (request.isForMainFrame) {
+            wartetAufServer = true
+            onStartseiteAusApp()
+        }
         return antwort
     }
 
@@ -155,12 +161,22 @@ abstract class JellyfinWebViewClient(
         }
         Timber.e("Received WebView error %d at %s: %s", errorCode, request.url.toString(), description)
 
+        // KinoLel: Oberfläche aus der App, aber Jellyfins erste Anfrage kommt nicht durch -> sonst bliebe „Server nicht
+        // verfügbar“ stehen; so erscheint der Hinweis mit automatischem Neuversuch (FesterServer)
+        val serverFehlt = wartetAufServer && errorCode in KEINE_VERBINDUNG &&
+            request.url.path?.endsWith("/System/Info/Public", ignoreCase = true) == true
+        if (serverFehlt) wartetAufServer = false
+
         // Abort on some specific error codes or when the request url matches the server url
-        if (request.isForMainFrame) onErrorReceived()
+        if (request.isForMainFrame || serverFehlt) onErrorReceived()
     }
 
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         Timber.e("Received SSL error: %s", error.toString())
         handler.cancel()
+    }
+
+    private companion object {
+        val KEINE_VERBINDUNG = setOf(ERROR_HOST_LOOKUP, ERROR_CONNECT, ERROR_IO, ERROR_TIMEOUT)
     }
 }

@@ -45,6 +45,20 @@ def starten(frist):
     return cdp, round(ober, 1), round(time.time() - t0, 1) if ok else None
 
 
+def sperre(an):
+    """HTTPS im Emulator abweisen (gilt für WebView und App gleichermaßen; ein Proxy wirkte nur in der WebView)"""
+    adb('root')
+    adb('wait-for-device')
+    for t in ('iptables', 'ip6tables'):
+        sh(f'{t} -D OUTPUT -p tcp --dport 443 -j REJECT 2>/dev/null')
+        sh(f'{t} -D OUTPUT -p udp --dport 443 -j REJECT 2>/dev/null')
+        if an:
+            for p in ('tcp', 'udp'):
+                sh(f'{t} -I OUTPUT -p {p} --dport 443 -j REJECT')
+    if an:
+        print('gesperrt:', sh('iptables -S OUTPUT | grep 443').strip())
+
+
 def anmelden(cdp):
     if not warten(cdp, "/^#\\/login/.test(location.hash) && !!document.querySelector('#txtManualName')", 60):
         return False
@@ -107,8 +121,8 @@ def ablauf():
         adb('emu', 'network', 'speed', 'full')
         adb('emu', 'network', 'delay', 'none')
 
-        # 4. Netz da, Server nicht erreichbar (toter Proxy) -> Hinweis; danach kommt die Startseite von selbst
-        sh('settings put global http_proxy 127.0.0.1:9')
+        # 4. Netz da, Server nicht erreichbar (HTTPS abgewiesen) -> Hinweis; danach kommt die Startseite von selbst
+        sperre(True)
         try:
             sh(f'am force-stop {PAKET}')
             time.sleep(3)
@@ -121,12 +135,12 @@ def ablauf():
             merke('Server nicht erreichbar: Hinweis statt leerer Seite',
                   any(w in xml for w in ('nicht erreichbar', 'cannot be reached', 'nem érhető el')), protokoll()[-3:])
         finally:
-            sh('settings put global http_proxy :0')
+            sperre(False)
         cdp = cdp_verbinden(90)
         merke('Server wieder da: App verbindet sich von selbst', cdp and warten(cdp, OVERLAY_WEG, 60))
         bild('start-5-wieder-da')
     finally:
-        sh('settings put global http_proxy :0')
+        sperre(False)
         if cdp:
             print('Abmelden:', cdp.js("(window.ApiClient&&ApiClient.accessToken()?ApiClient.logout():Promise.resolve())"
                                       ".then(function(){return 'ok'},function(){return 'Fehler'})"))
