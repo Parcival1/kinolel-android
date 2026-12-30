@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.BuildConfig
 import org.jellyfin.mobile.R
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import timber.log.Timber
@@ -97,19 +96,13 @@ object Aktualisierung {
         }
     }
 
-    /** Erst die Liste auf kinolel.de; nur wenn sie nicht erreichbar ist, GitHub (ohne Anmeldung nur 60 Anfragen/Std. je Anschluss) */
-    private fun suchen(): Neu? = try {
-        ausListe()
-    } catch (e: Exception) {
-        Timber.i("KinoLel-Update: Liste nicht erreichbar (%s), frage GitHub", e.message)
-        ausGithub()
-    }
+    /** Liste und Datei kommen beide von kinolel.de (Lel 30.12.2026: „… von Kinolel.de und nicht von github“) */
+    private fun suchen(): Neu? = ausListe()
 
-    private fun lese(adresse: String, accept: String? = null): String {
+    private fun lese(adresse: String): String {
         val verbindung = URL(adresse).openConnection() as HttpURLConnection
         verbindung.useCaches = false
         verbindung.setRequestProperty("User-Agent", "${BuildConfig.APP_NAME}-Android/${BuildConfig.VERSION_NAME}")
-        accept?.let { verbindung.setRequestProperty("Accept", it) }
         verbindung.connectTimeout = 15_000
         verbindung.readTimeout = 15_000
         return verbindung.inputStream.bufferedReader().use { it.readText() }
@@ -120,27 +113,6 @@ object Aktualisierung {
         val v = version(eintrag.getString("version"))
         if (vergleiche(v, version(BuildConfig.VERSION_NAME)) <= 0) return null
         return Neu(v.joinToString("."), eintrag.getString("url"))
-    }
-
-    private fun ausGithub(): Neu? {
-        val releases = JSONArray(lese("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=10", "application/vnd.github+json"))
-        var besteVersion = version(BuildConfig.VERSION_NAME)
-        var beste: Neu? = null
-        for (i in 0 until releases.length()) {
-            val release = releases.getJSONObject(i)
-            if (release.optBoolean("draft")) continue
-            val v = version(release.optString("tag_name"))
-            if (vergleiche(v, besteVersion) <= 0) continue
-            val anhaenge = release.optJSONArray("assets") ?: continue
-            for (k in 0 until anhaenge.length()) {
-                val anhang = anhaenge.getJSONObject(k)
-                if (anhang.optString("name").endsWith(".apk")) {
-                    beste = Neu(v.joinToString("."), anhang.optString("browser_download_url"))
-                    besteVersion = v
-                }
-            }
-        }
-        return beste
     }
 
     private fun version(text: String): List<Int> =
