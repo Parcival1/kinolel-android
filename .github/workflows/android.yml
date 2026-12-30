@@ -39,6 +39,9 @@ jobs:
           echo "JELLYFIN_VERSION=$VERSION" >> $GITHUB_ENV
           echo "Version: $VERSION"
 
+      - name: Oberfläche von kinolel.de mitliefern (schneller Start)
+        run: python3 .github/scripts/oberflaeche_holen.py
+
       - name: Signierschlüssel
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -127,6 +130,7 @@ jobs:
           script: |
             bash .github/scripts/rauchtest.sh
             python3 .github/scripts/applink_test.py rauchtest/applink
+            python3 .github/scripts/start_test.py rauchtest/start
 
       - name: Runner-Diagnose bei Fehler (Speicher, OOM, KVM)
         if: failure()
@@ -146,6 +150,7 @@ jobs:
           cat rauchtest/sprache.txt rauchtest/neuigkeiten.txt 2>/dev/null || true
           if grep -hE "FEHLT|FEHLER|NICHT ungarisch|nicht geprüft" rauchtest/sprache.txt rauchtest/neuigkeiten.txt; then echo "::error::Rauchtest mit Fehlern"; exit 1; fi
           python3 -c "import json,sys; e=json.load(open('rauchtest/applink/ergebnis.json')); f=[k for k,v in e.items() if not (v.get('ok') if isinstance(v,dict) else v)]; print('App-Link-Fehler:', f) if f else print('App-Link alles OK'); sys.exit(1 if f else 0)"
+          python3 -c "import json,sys; e=json.load(open('rauchtest/start/ergebnis.json')); [print(k, v) for k,v in e.items()]; f=[k for k,v in e.items() if not v['ok']]; print('Start-Fehler:', f) if f else print('Schneller Start alles OK'); sys.exit(1 if f else 0)"
 
   # KinoLel (Lel 20.10.2026): Downloads wie bei Netflix – Herunterladen, Flugmodus, offline abspielen, Position nachmelden.
   # Läuft nur mit dem Secret KINOLEL_TEST_PW (Passwort des Hilfskontos, setzt Lel); sonst übersprungen.

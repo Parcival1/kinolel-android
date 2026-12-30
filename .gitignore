@@ -8,3 +8,6 @@ build
 /captures
 .externalNativeBuild
 .cxx
+
+# KinoLel: beim Bauen von kinolel.de geholt (.github/scripts/oberflaeche_holen.py)
+/app/src/main/assets/oberflaeche/

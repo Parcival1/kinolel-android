@@ -21,12 +21,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.jellyfin.mobile.MainViewModel
 import org.jellyfin.mobile.data.entity.ServerEntity
+import org.jellyfin.mobile.kinolel.Oberflaeche
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.initLocale
 import org.jellyfin.mobile.utils.inject
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import timber.log.Timber
 import java.io.Reader
+import java.net.HttpURLConnection
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -37,11 +39,15 @@ abstract class JellyfinWebViewClient(
     private val server: ServerEntity,
     private val assetsPathHandler: AssetsPathHandler,
     private val mainViewModel: MainViewModel,
+    private val oberflaeche: Oberflaeche,
 ) : WebViewClientCompat() {
 
     abstract fun onConnectedToWebapp()
 
     abstract fun onErrorReceived()
+
+    /** KinoLel: Startseite kommt gerade aus der App – parallel prüfen, ob der Server erreichbar ist */
+    abstract fun onStartseiteAusApp()
 
     /**
      * KinoLel: Links zu anderen Seiten nicht im Jellyfin-WebView öffnen, sondern über Android. So öffnet ein Link auf
@@ -106,7 +112,14 @@ abstract class JellyfinWebViewClient(
                 null
             }
             else -> null
-        }
+        } ?: ausDerApp(request)
+    }
+
+    /** KinoLel (Lel 30.12.2026): Dateien der Oberfläche aus der App statt vom Server (kinolel/Oberflaeche.kt) */
+    private fun ausDerApp(request: WebResourceRequest): WebResourceResponse? {
+        val antwort = oberflaeche.antwort(request) ?: return null
+        if (request.isForMainFrame) onStartseiteAusApp()
+        return antwort
     }
 
     override fun onReceivedHttpError(
@@ -117,7 +130,14 @@ abstract class JellyfinWebViewClient(
         val errorMessage = errorResponse.data?.run { bufferedReader().use(Reader::readText) }
         Timber.e("Received WebView HTTP %d error: %s", errorResponse.statusCode, errorMessage)
 
-        if (request.isForMainFrame) onErrorReceived()
+        if (request.isForMainFrame) {
+            onErrorReceived()
+        } else if (errorResponse.statusCode == HttpURLConnection.HTTP_NOT_FOUND) {
+            // KinoLel: Datei eines alten Standes -> der Server wurde aktualisiert, auf den neuen Stand wechseln
+            coroutineScope.launch {
+                if (oberflaeche.nachFehlenderDatei(request.url.toString())) view.reload()
+            }
+        }
     }
 
     override fun onReceivedError(

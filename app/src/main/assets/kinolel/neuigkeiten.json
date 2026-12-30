@@ -1,6 +1,18 @@
 {
   "versionen": [
     {
+      "version": "1.4",
+      "de": [
+        "Die App startet deutlich schneller, vor allem bei langsamem Internet."
+      ],
+      "hu": [
+        "Az alkalmazás sokkal gyorsabban indul, főleg lassú internetnél."
+      ],
+      "en": [
+        "The app starts much faster, especially on slow internet."
+      ]
+    },
+    {
       "version": "1.3",
       "de": [
         "Benachrichtigung, bevor ein Wunsch gelöscht wird."

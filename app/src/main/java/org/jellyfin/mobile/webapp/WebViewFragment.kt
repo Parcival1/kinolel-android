@@ -35,6 +35,7 @@ import org.jellyfin.mobile.bridge.NativeInterface
 import org.jellyfin.mobile.bridge.NativePlayer
 import org.jellyfin.mobile.data.entity.ServerEntity
 import org.jellyfin.mobile.kinolel.FernseherLink
+import org.jellyfin.mobile.kinolel.Oberflaeche
 import org.jellyfin.mobile.kinolel.TitelLink
 import org.jellyfin.mobile.kinolel.Sprache
 import org.jellyfin.mobile.databinding.FragmentWebviewBinding
@@ -58,6 +59,9 @@ import org.koin.androidx.viewmodel.ext.android.activityViewModel
 /** KinoLel: kurz nach dem Verbinden lesen – dann hat Jellyfin die Sprache gesetzt */
 private const val SPRACHE_LESEN_MS = 3000L
 
+/** KinoLel: Dateien für den nächsten Start erst holen, wenn die Startseite steht */
+private const val NACHLADEN_NACH_MS = 20_000L
+
 class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClient.FileChooserListener {
     val appPreferences: AppPreferences by inject()
     private val mainViewModel: MainViewModel by activityViewModel()
@@ -71,6 +75,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
     lateinit var server: ServerEntity
         private set
     private var connected = false
+    private var nachladenGeplant = false
+    private val oberflaeche by lazy { Oberflaeche.von(requireContext()) }
     private val timeoutRunnable = Runnable {
         handleError()
     }
@@ -101,6 +107,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
             server,
             assetsPathHandler,
             mainViewModel,
+            oberflaeche,
         ) {
             override fun onConnectedToWebapp() {
                 val webViewBinding = webViewBinding ?: return
@@ -115,6 +122,13 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                     webView.fadeIn()
                 }
                 requestNoBatteryOptimizations(webViewBinding.root)
+                oberflaecheNachladen()
+            }
+
+            override fun onStartseiteAusApp() {
+                lifecycleScope.launch {
+                    if (oberflaeche.startseitePruefen() == Oberflaeche.Server.NICHT_ERREICHBAR) handleError()
+                }
             }
 
             override fun onErrorReceived() {
@@ -201,6 +215,16 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         }
     }
 
+    /** KinoLel (Lel 30.12.2026): was heute vom Server kam, für den nächsten Start in der App ablegen */
+    private fun oberflaecheNachladen() {
+        if (nachladenGeplant) return
+        nachladenGeplant = true
+        lifecycleScope.launch {
+            delay(NACHLADEN_NACH_MS)
+            oberflaeche.nachladen()
+        }
+    }
+
     /** KinoLel: `<html lang>` von kinolel.de = angezeigte Sprache (KinoLel-Wahl bzw. Jellyfins Anzeigesprache) */
     private fun spracheMerken() {
         val webView = webViewBinding?.webView ?: return
@@ -237,7 +261,9 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         addJavascriptInterface(externalPlayer, "ExternalPlayer")
         addJavascriptInterface(mediaSegments, "MediaSegments")
 
-        loadUrl("${server.hostname.trimEnd('/')}/")
+        // KinoLel: „/“ leitet auf „/web/“ um; liegt die Startseite in der App, gleich dorthin (ohne Umweg über den Server)
+        val pfad = if (oberflaeche.startBereit()) "/web/" else "/"
+        loadUrl(server.hostname.trimEnd('/') + pfad)
         postDelayed(timeoutRunnable, Constants.INITIAL_CONNECTION_TIMEOUT)
         postDelayed(showLoadingContainerRunnable, Constants.SHOW_PROGRESS_BAR_DELAY)
     }
