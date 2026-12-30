@@ -47,4 +47,5 @@
     <string name="kinolel_bald_ein_text">Wird am %1$s gelöscht. Sobald jemand ihn anschaut, beginnt die Frist von %2$s neu.</string>
     <string name="kinolel_bald_mehrere_titel">%1$d deiner Wünsche werden bald gelöscht</string>
     <string name="kinolel_bald_mehrere_text">%1$s – tippe für Details.</string>
+    <string name="kinolel_spurwechsel">Wechsel läuft …</string>
 </resources>

@@ -3,13 +3,16 @@
     {
       "version": "1.4",
       "de": [
-        "Die App startet deutlich schneller, vor allem bei langsamem Internet."
+        "Die App startet deutlich schneller, vor allem bei langsamem Internet.",
+        "Beim Wechseln der Sprache läuft der Film weiter, statt neu zu laden."
       ],
       "hu": [
-        "Az alkalmazás sokkal gyorsabban indul, főleg lassú internetnél."
+        "Az alkalmazás sokkal gyorsabban indul, főleg lassú internetnél.",
+        "Nyelvváltáskor a film tovább megy, nem töltődik újra."
       ],
       "en": [
-        "The app starts much faster, especially on slow internet."
+        "The app starts much faster, especially on slow internet.",
+        "When you switch the language, the film keeps playing instead of reloading."
       ]
     },
     {

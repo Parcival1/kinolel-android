@@ -691,6 +691,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         player.seekTo(mediaSegment.end.inWholeMilliseconds + 1)
     }
 
+    /** KinoLel: Stand abfragen, ohne anzuhalten (nahtloser Spurwechsel) */
+    fun getState(): PlayState? = playerOrNull?.let { PlayState(it.playWhenReady, it.contentPosition.milliseconds) }
+
+    /** KinoLel: Spurwechsel läuft – letztes Bild stehen lassen, keinen Ladekreis zeigen (bis der neue Stream spielt) */
+    var spurwechsel = false
+
     fun getStateAndPause(): PlayState? {
         val player = playerOrNull ?: return null
 

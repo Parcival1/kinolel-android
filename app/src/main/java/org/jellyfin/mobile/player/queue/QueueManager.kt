@@ -16,6 +16,8 @@ import org.jellyfin.mobile.downloads.DownloadFileType
 import org.jellyfin.mobile.kinolel.DownloadQualitaet
 import org.jellyfin.mobile.kinolel.LokaleQuelle
 import org.jellyfin.mobile.kinolel.OfflineSpeicher
+import org.jellyfin.mobile.kinolel.Spurwechsel
+import okhttp3.OkHttpClient
 import android.content.Context
 import org.jellyfin.sdk.model.extensions.ticks
 import org.jellyfin.mobile.player.PlayerException
@@ -178,6 +180,7 @@ class QueueManager(
         playWhenReady: Boolean = true,
         enableDirectPlay: Boolean? = null,
         enableDirectStream: Boolean? = null,
+        nahtlos: Boolean = false,
     ): PlayerException? {
         mediaSourceResolver.resolveMediaSource(
             itemId = itemId,
@@ -190,6 +193,24 @@ class QueueManager(
             enableDirectPlay = enableDirectPlay,
             enableDirectStream = enableDirectStream,
         ).onSuccess { jellyfinMediaSource ->
+            var weiterspielen = playWhenReady
+            if (nahtlos) {
+                // KinoLel (Lel 30.12.2026): alten Stream weiterlaufen lassen, bis der neue auf dem Server bereitliegt
+                val bisher = getCurrentMediaSourceOrNull()
+                val transcodingUrl = jellyfinMediaSource.sourceInfo.transcodingUrl
+                if (jellyfinMediaSource.playMethod == PlayMethod.TRANSCODE && transcodingUrl != null) {
+                    Spurwechsel.vorbereiten(get(), get<OkHttpClient>(), apiClient.createUrl(transcodingUrl), startTime ?: Duration.ZERO) {
+                        viewModel.getState()?.position
+                    }
+                }
+                // Inzwischen beendet oder nächste Folge: nichts mehr umschalten
+                if (getCurrentMediaSourceOrNull() !== bisher) return null
+                val stand = viewModel.getState() ?: return null
+                jellyfinMediaSource.startTime = stand.position
+                weiterspielen = stand.playWhenReady
+                viewModel.spurwechsel = true
+            }
+
             // Ensure transcoding of the current element is stopped
             getCurrentMediaSourceOrNull()?.let { oldMediaSource ->
                 viewModel.stopTranscoding(oldMediaSource as RemoteJellyfinMediaSource)
@@ -198,7 +219,7 @@ class QueueManager(
             _currentMediaSource.value = jellyfinMediaSource
 
             // Load new media source
-            viewModel.load(jellyfinMediaSource, prepareStreams(jellyfinMediaSource), playWhenReady)
+            viewModel.load(jellyfinMediaSource, prepareStreams(jellyfinMediaSource), weiterspielen)
         }.onFailure { error ->
             // Should always be of this type, other errors are silently dropped
             return error as? PlayerException
@@ -463,7 +484,9 @@ class QueueManager(
      */
     suspend fun selectAudioStreamAndRestartPlayback(stream: MediaStream): Boolean {
         require(stream.type == MediaStreamType.AUDIO)
-        val currentPlayState = viewModel.getStateAndPause() ?: return false
+        // KinoLel: vom Server gelieferte Filme laufen beim Wechsel weiter (nahtlos), nur Downloads halten kurz an
+        val vomServer = getCurrentMediaSourceOrNull() is RemoteJellyfinMediaSource
+        val currentPlayState = (if (vomServer) viewModel.getState() else viewModel.getStateAndPause()) ?: return false
         resetPlaybackFallback()
 
         when (val currentMediaSource = getCurrentMediaSourceOrNull()) {
@@ -482,6 +505,7 @@ class QueueManager(
                 audioStreamIndex = stream.index,
                 subtitleStreamIndex = currentMediaSource.selectedSubtitleStreamIndex,
                 playWhenReady = currentPlayState.playWhenReady,
+                nahtlos = true,
             )
             null -> return false
         }
@@ -497,7 +521,9 @@ class QueueManager(
      */
     suspend fun selectSubtitleStreamAndRestartPlayback(stream: MediaStream?): Boolean {
         require(stream == null || stream.type == MediaStreamType.SUBTITLE)
-        val currentPlayState = viewModel.getStateAndPause() ?: return false
+        // KinoLel: vom Server gelieferte Filme laufen beim Wechsel weiter (nahtlos), nur Downloads halten kurz an
+        val vomServer = getCurrentMediaSourceOrNull() is RemoteJellyfinMediaSource
+        val currentPlayState = (if (vomServer) viewModel.getState() else viewModel.getStateAndPause()) ?: return false
         resetPlaybackFallback()
 
         when (val mediaSource = getCurrentMediaSourceOrNull()) {
@@ -516,6 +542,7 @@ class QueueManager(
                 audioStreamIndex = mediaSource.selectedAudioStreamIndex,
                 subtitleStreamIndex = stream?.index ?: -1, // -1 disables subtitles, null would select the default subtitle
                 playWhenReady = currentPlayState.playWhenReady,
+                nahtlos = true,
             )
             null -> return false
         }

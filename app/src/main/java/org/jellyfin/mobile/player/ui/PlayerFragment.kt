@@ -110,7 +110,8 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         viewModel.playerState.observe(this) { playerState ->
             val isPlaying = viewModel.playerOrNull?.isPlaying == true
             requireActivity().window.keepScreenOn = isPlaying
-            loadingIndicator.isVisible = playerState == Player.STATE_BUFFERING
+            if (playerState != Player.STATE_BUFFERING && playerState != Player.STATE_IDLE) viewModel.spurwechsel = false
+            loadingIndicator.isVisible = playerState == Player.STATE_BUFFERING && !viewModel.spurwechsel
         }
         viewModel.decoderType.observe(this) { type ->
             playerMenus?.updatedSelectedDecoder(type)
