@@ -246,6 +246,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Texterkennung für die Megabyte-Anzeige
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+
       - name: Emulator starten, Update-Test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -255,7 +258,7 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: python3 .github/scripts/update_test.py testapk/test.apk de.kinolel.app.debug org.jellyfin.mobile.MainActivity 400 updatetest
+          script: python3 .github/scripts/update_test.py testapk/test.apk de.kinolel.app.debug org.jellyfin.mobile.MainActivity 4000 updatetest
 
       - name: Ergebnis hochladen
         if: always()
