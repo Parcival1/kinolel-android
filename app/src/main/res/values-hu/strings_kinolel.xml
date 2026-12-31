@@ -47,4 +47,19 @@
     <string name="kinolel_bald_mehrere_titel">%1$d kért címed hamarosan törlődik</string>
     <string name="kinolel_bald_mehrere_text">%1$s – koppints a részletekért.</string>
     <string name="kinolel_spurwechsel">Váltás folyamatban…</string>
+    <string name="kinolel_dl_filme">Filmek</string>
+    <string name="kinolel_dl_serien">Sorozatok</string>
+    <string name="kinolel_dl_staffel">%1$d. évad</string>
+    <string name="kinolel_dl_extras">Extrák</string>
+    <string name="kinolel_dl_gesehen">Megnézve</string>
+    <string name="kinolel_dl_aufklappen">Kinyitás</string>
+    <string name="kinolel_dl_zuklappen">Összecsukás</string>
+    <plurals name="kinolel_dl_staffeln">
+        <item quantity="one">%1$d évad</item>
+        <item quantity="other">%1$d évad</item>
+    </plurals>
+    <plurals name="kinolel_dl_folgenzahl">
+        <item quantity="one">%1$d epizód</item>
+        <item quantity="other">%1$d epizód</item>
+    </plurals>
 </resources>

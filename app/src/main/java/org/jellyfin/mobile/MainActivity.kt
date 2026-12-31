@@ -44,8 +44,7 @@ import org.jellyfin.mobile.utils.extensions.replaceFragment
 import org.jellyfin.mobile.utils.isWebViewSupported
 import org.jellyfin.mobile.webapp.RemotePlayerService
 import org.jellyfin.mobile.webapp.WebViewFragment
-import org.jellyfin.mobile.kinolel.OfflineHelfer
-import org.jellyfin.mobile.kinolel.OfflineSpeicher
+import org.jellyfin.mobile.kinolel.OfflineAbgleich
 import org.koin.android.ext.android.get
 import org.koin.android.ext.android.inject
 import org.koin.androidx.fragment.android.setupKoinFragmentFactory
@@ -226,7 +225,7 @@ class MainActivity : AppCompatActivity() {
                     // KinoLel: offline gesehene Positionen (Downloads) an den Server melden, sobald er wieder erreichbar ist
                     lifecycleScope.launch {
                         kotlinx.coroutines.delay(NACHMELDEN_NACH_MS)
-                        OfflineHelfer.nachmelden(get(), OfflineSpeicher(this@MainActivity))
+                        if (!OfflineAbgleich.ausfuehren(applicationContext)) OfflineAbgleich.einplanen(applicationContext)
                     }
                     if (currentFragment !is WebViewFragment || currentFragment.server != state.server) {
                         replaceFragment<WebViewFragment>(

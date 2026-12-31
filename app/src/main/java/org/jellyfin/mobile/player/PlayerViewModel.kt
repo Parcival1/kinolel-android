@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.player
 
+import android.os.SystemClock
 import android.annotation.SuppressLint
 import android.app.Application
 import android.media.AudioAttributes
@@ -50,8 +51,10 @@ import org.jellyfin.mobile.player.queue.QueueManager
 import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
 import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
-import org.jellyfin.mobile.kinolel.OfflineHelfer
+import org.jellyfin.mobile.kinolel.OfflineAbgleich
+import org.jellyfin.mobile.kinolel.OfflineSitzung
 import org.jellyfin.mobile.kinolel.OfflineSpeicher
+import org.jellyfin.mobile.kinolel.OfflineZeiten
 import org.jellyfin.mobile.player.ui.DecoderType
 import org.jellyfin.mobile.player.ui.DisplayPreferences
 import org.jellyfin.mobile.player.ui.PlayState
@@ -99,6 +102,7 @@ import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import java.util.UUID
 
 @Suppress("TooManyFunctions")
 class PlayerViewModel(application: Application) : AndroidViewModel(application), KoinComponent, Player.Listener {
@@ -342,16 +346,45 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         val position = if (player.playbackState == Player.STATE_ENDED) laufzeit else player.currentPosition
         // „Gesehen“ wie bei Jellyfin: Ende erreicht oder mehr als 90 % geschaut
         val gesehen = beendet && (player.playbackState == Player.STATE_ENDED || (laufzeit > 0 && position >= laufzeit * 9 / 10))
-        offlineSpeicher.positionMerken(mediaSource.itemId, position.milliseconds.inWholeTicks, gesehen)
+        val server = appPreferences.currentServerId ?: 0
+        val benutzer = appPreferences.currentUserId ?: 0
+        offlineSpeicher.positionMerken(mediaSource.itemId, position.milliseconds.inWholeTicks, gesehen, server, benutzer)
+
+        // Geschaute Zeit (ohne Pausen) für die Statistik
+        val sitzung = lokaleSitzung?.takeIf { it.itemId == mediaSource.itemId }
+            ?: OfflineSitzung(UUID.randomUUID().toString(), server, benutzer, mediaSource.itemId, System.currentTimeMillis(), 0)
+                .also { lokalGeschautMs = 0 }
+        offlineZeiten.merken(sitzung.copy(sekunden = lokalGeschautMs / MS_JE_SEKUNDE, beendet = beendet))
+        lokaleSitzung = sitzung.takeUnless { beendet }
+    }
+
+    private val offlineZeiten by lazy { OfflineZeiten(getApplication()) }
+    private var lokaleSitzung: OfflineSitzung? = null
+    private var lokalGeschautMs = 0L
+    private var lokalGezaehltBis = 0L
+
+    /** Zeit seit dem letzten Aufruf mitzählen; [weiter] = false: Wiedergabe hält an */
+    private fun lokaleZeitZaehlen(weiter: Boolean) {
+        val jetzt = SystemClock.elapsedRealtime()
+        if (lokalGezaehltBis > 0) lokalGeschautMs += jetzt - lokalGezaehltBis
+        lokalGezaehltBis = if (weiter) jetzt else 0
     }
 
     private fun startProgressUpdates() {
         (mediaSourceOrNull as? LocalJellyfinMediaSource)?.let { lokal ->
             progressUpdateJob?.cancel()
             progressUpdateJob = viewModelScope.launch {
+                if (lokaleSitzung?.itemId != lokal.itemId) {
+                    lokaleSitzung = null
+                    lokalGeschautMs = 0
+                    lokalGezaehltBis = 0
+                }
+                lokaleZeitZaehlen(true) // aufgerufen, wenn der Player bereit ist und spielen soll
                 while (true) {
                     delay(LOKAL_MERKEN_MS)
-                    if (playerOrNull?.isPlaying == true) lokalePositionMerken(lokal, beendet = false)
+                    val spielt = playerOrNull?.isPlaying == true
+                    lokaleZeitZaehlen(spielt)
+                    if (spielt) lokalePositionMerken(lokal, beendet = false)
                 }
             }
             return
@@ -366,6 +399,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private fun stopProgressUpdates() {
+        lokaleZeitZaehlen(false)
         progressUpdateJob?.cancel()
     }
 
@@ -502,8 +536,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     private fun reportPlaybackStop() {
         (mediaSourceOrNull as? LocalJellyfinMediaSource)?.let { lokal ->
+            lokaleZeitZaehlen(false)
             lokalePositionMerken(lokal, beendet = true)
-            CoroutineScope(Dispatchers.IO).launch { OfflineHelfer.nachmelden(apiClient, offlineSpeicher) }
+            // Mit Netz sofort, sonst sobald wieder welches da ist
+            OfflineAbgleich.einplanen(getApplication())
             return
         }
         val mediaSource = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return
@@ -860,3 +896,4 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
 // KinoLel: Position heruntergeladener Titel alle 10 s merken
 private const val LOKAL_MERKEN_MS = 10_000L
+private const val MS_JE_SEKUNDE = 1000L

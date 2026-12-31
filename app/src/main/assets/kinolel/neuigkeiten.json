@@ -1,6 +1,21 @@
 {
   "versionen": [
     {
+      "version": "1.5",
+      "de": [
+        "Downloads sind jetzt nach Filmen und Serien sortiert, Serien nach Staffeln.",
+        "Was du offline schaust, wird automatisch übernommen, sobald du wieder Internet hast: gesehen, Stelle zum Weiterschauen und geschaute Zeit."
+      ],
+      "hu": [
+        "A letöltések mostantól filmek és sorozatok szerint rendezettek, a sorozatok évadonként.",
+        "Amit internet nélkül nézel, automatikusan átkerül, amint újra van internet: a megnézett jelölés, a folytatás helye és a nézési idő."
+      ],
+      "en": [
+        "Downloads are now sorted into films and series, with series grouped by season.",
+        "What you watch offline is synced automatically once you are back online: watched status, where to resume, and time watched."
+      ]
+    },
+    {
       "version": "1.4",
       "de": [
         "Die App startet deutlich schneller, vor allem bei langsamem Internet.",

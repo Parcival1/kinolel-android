@@ -48,4 +48,19 @@
     <string name="kinolel_bald_mehrere_titel">%1$d deiner Wünsche werden bald gelöscht</string>
     <string name="kinolel_bald_mehrere_text">%1$s – tippe für Details.</string>
     <string name="kinolel_spurwechsel">Wechsel läuft …</string>
+    <string name="kinolel_dl_filme">Filme</string>
+    <string name="kinolel_dl_serien">Serien</string>
+    <string name="kinolel_dl_staffel">Staffel %1$d</string>
+    <string name="kinolel_dl_extras">Extras</string>
+    <string name="kinolel_dl_gesehen">Gesehen</string>
+    <string name="kinolel_dl_aufklappen">Aufklappen</string>
+    <string name="kinolel_dl_zuklappen">Zuklappen</string>
+    <plurals name="kinolel_dl_staffeln">
+        <item quantity="one">%1$d Staffel</item>
+        <item quantity="other">%1$d Staffeln</item>
+    </plurals>
+    <plurals name="kinolel_dl_folgenzahl">
+        <item quantity="one">%1$d Folge</item>
+        <item quantity="other">%1$d Folgen</item>
+    </plurals>
 </resources>

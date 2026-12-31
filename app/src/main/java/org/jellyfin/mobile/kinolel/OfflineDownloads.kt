@@ -4,16 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import androidx.core.net.toFile
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
-import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.extensions.itemsApi
-import org.jellyfin.sdk.model.api.UpdateUserItemDataDto
 import org.json.JSONObject
-import timber.log.Timber
 import java.io.File
 import java.util.UUID
 
@@ -86,6 +80,9 @@ class OfflineSpeicher(context: Context) {
         val gesehen: Boolean = false,
         val syncOffen: Boolean = false,
         val zuletzt: Long = 0,
+        /** Konto, das offline geschaut hat (Nummern der App-Datenbank; 0 = aus einer älteren Version) */
+        val server: Long = 0,
+        val benutzer: Long = 0,
     )
 
     private val prefs = context.getSharedPreferences("kinolel_offline", Context.MODE_PRIVATE)
@@ -107,7 +104,7 @@ class OfflineSpeicher(context: Context) {
     }.toMap()
 
     /** Position aus der Offline-Wiedergabe merken (wird später an den Server gemeldet) */
-    fun positionMerken(itemId: UUID, positionTicks: Long, gesehen: Boolean) {
+    fun positionMerken(itemId: UUID, positionTicks: Long, gesehen: Boolean, server: Long, benutzer: Long) {
         schreiben(
             itemId,
             lesen(itemId).copy(
@@ -115,6 +112,8 @@ class OfflineSpeicher(context: Context) {
                 gesehen = gesehen,
                 syncOffen = true,
                 zuletzt = System.currentTimeMillis(),
+                server = server,
+                benutzer = benutzer,
             ),
         )
     }
@@ -126,6 +125,8 @@ class OfflineSpeicher(context: Context) {
         put("g", info.gesehen)
         put("s", info.syncOffen)
         put("z", info.zuletzt)
+        put("sv", info.server)
+        put("b", info.benutzer)
     }.toString()
 
     private fun ausJson(text: String) = runCatching {
@@ -137,6 +138,8 @@ class OfflineSpeicher(context: Context) {
             gesehen = j.optBoolean("g"),
             syncOffen = j.optBoolean("s"),
             zuletzt = j.optLong("z"),
+            server = j.optLong("sv"),
+            benutzer = j.optLong("b"),
         )
     }.getOrNull()
 }
@@ -156,28 +159,4 @@ object OfflineHelfer {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
         }
     }.getOrNull()
-
-    /** Offline gesehene Positionen an den Server melden (sobald wieder Internet da ist). Fehler: später erneut. */
-    suspend fun nachmelden(api: ApiClient, speicher: OfflineSpeicher) = withContext(Dispatchers.IO) {
-        if (api.accessToken.isNullOrEmpty()) return@withContext
-        for ((itemId, info) in speicher.offeneMeldungen()) {
-            runCatching {
-                api.itemsApi.updateItemUserData(
-                    itemId = itemId,
-                    data = UpdateUserItemDataDto(
-                        playbackPositionTicks = info.positionTicks,
-                        played = info.gesehen,
-                    ),
-                )
-            }.onSuccess {
-                // Nur zurücksetzen, wenn inzwischen nicht weitergeschaut wurde
-                val aktuell = speicher.lesen(itemId)
-                if (aktuell.zuletzt == info.zuletzt) speicher.schreiben(itemId, aktuell.copy(syncOffen = false))
-                Timber.i("KinoLel-Offline: Position von %s gemeldet", itemId)
-            }.onFailure { e ->
-                Timber.i("KinoLel-Offline: Melden später (%s)", e.message)
-                return@withContext
-            }
-        }
-    }
 }

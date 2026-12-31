@@ -426,7 +426,14 @@ def main():
     if ok_a:
         gespielt |= abspielen_offline(r'Bugged', '41-offline-a-spielt')
     if ok_b:
-        gespielt |= abspielen_offline(r'DuckTales', '42-offline-b-spielt')
+        reiter = finde(r'^Serien \(1\)$', None, 15)
+        schritt('Downloads: Kategorien Filme und Serien', reiter and finde(r'^Filme( \(1\))?$', None, 5))
+        if reiter:
+            tippe(reiter)
+            time.sleep(2)
+        bild('42a-serien')
+        schritt('Downloads: Serie mit Cover-Kopf und Staffel', finde(r'DuckTales', None, 10) and finde(r'^Staffel 1$', None, 5))
+        gespielt |= abspielen_offline(r'^\d+\. ' + re.escape(b['name']), '42-offline-b-spielt')
     bild('43-downloads-offline')
     schritt('ZIEL: Download im Flugmodus abspielbar', gespielt)
 
@@ -455,6 +462,13 @@ def main():
     schritt('Offline-Position beim Server angekommen', beim_server or laut_app,
             position_s=gemeldet and round(gemeldet.get('PlaybackPositionTicks', 0) / 1e7),
             belegt='Server' if beim_server else ('Protokoll der App (DevTools nicht erreichbar)' if laut_app else 'nein'))
+    # Geschaute Zeit (Lel 31.12.): Die App meldet sie an kinolel-konto und protokolliert erst nach dessen Antwort
+    ende = time.time() + 60
+    zeit = None
+    while time.time() < ende and not zeit:
+        zeit = re.search(r'Schauzeit gemeldet \((\d+) Wiedergaben, (\d+) s\)', adb('logcat', '-d'))
+        time.sleep(3)
+    schritt('Offline geschaute Zeit gemeldet', zeit and int(zeit.group(2)) >= 10, meldung=zeit and zeit.group(0))
     if not cdp:
         print('Hinweis: ohne DevTools kein Aufräumen (Downloads, Serverstand, Abmelden) – Testkonto prüfen', flush=True)
     bild('50-wieder-online')

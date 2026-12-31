@@ -28,6 +28,8 @@ import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Scaffold
+import androidx.compose.material.Tab
+import androidx.compose.material.TabRow
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.TopAppBar
@@ -42,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,8 @@ fun DownloadsScreen(
     // KinoLel: einzelnen Download über den Papierkorb in der Zeile löschen
     var einzelLoeschen by remember { mutableStateOf<DownloadEntity?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    // KinoLel: 0 = Filme, 1 = Serien; null = noch nicht gewählt
+    var gewaehlterReiter by rememberSaveable { mutableStateOf<Int?>(null) }
 
     val selectionMode = selection.isNotEmpty()
 
@@ -191,10 +196,13 @@ fun DownloadsScreen(
                                         expanded = showMenu,
                                         onDismissRequest = { showMenu = false },
                                     ) {
-                                        if (selection.size < downloads.size) {
+                                        // KinoLel: „Alle auswählen“ gilt für die sichtbare Kategorie
+                                        val inFolgen = downloads.any { it.download.id in selection && it.download.istFolge }
+                                        val sichtbar = downloads.filter { it.download.istFolge == inFolgen }
+                                        if (selection.size < sichtbar.size) {
                                             DropdownMenuItem(
                                                 onClick = {
-                                                    selection.addAll(downloads.map { it.download.id })
+                                                    selection.addAll(sichtbar.map { it.download.id })
                                                     showMenu = false
                                                 },
                                             ) {
@@ -255,18 +263,52 @@ fun DownloadsScreen(
                 if (downloads.isEmpty()) {
                     DownloadsEmpty(modifier = Modifier.weight(1f))
                 } else {
-                    DownloadsList(
-                        downloads = downloads,
-                        onOpen = { viewModel.openDownload(it) },
-                        onDownload = { viewModel.download(it) },
-                        onDelete = { einzelLoeschen = it },
-                        selection = selection,
-                        onToggleSelection = { download ->
-                            if (selection.contains(download.id)) selection.remove(download.id)
-                            else selection.add(download.id)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    // KinoLel (Lel 31.12.2026): „zwei kategorien …, filme und serien“
+                    val (folgen, filme) = remember(downloads) { downloads.partition { it.download.istFolge } }
+                    val serien = remember(folgen) { SerienGruppe.bilden(folgen) }
+                    val reiter = gewaehlterReiter ?: if (filme.isEmpty() && serien.isNotEmpty()) 1 else 0
+                    TabRow(selectedTabIndex = reiter, backgroundColor = Color.Transparent, contentColor = Color(0xFF9AA4FF)) {
+                        listOf(
+                            stringResource(R.string.kinolel_dl_filme) to filme.size,
+                            stringResource(R.string.kinolel_dl_serien) to serien.size,
+                        ).forEachIndexed { nummer, (name, anzahl) ->
+                            Tab(
+                                selected = reiter == nummer,
+                                onClick = {
+                                    // Auswahl gilt nur für die sichtbare Liste
+                                    selection.clear()
+                                    gewaehlterReiter = nummer
+                                },
+                                unselectedContentColor = MaterialTheme.colors.onSurface.copy(alpha = 0.7f),
+                                text = { Text(text = if (anzahl > 0) "$name ($anzahl)" else name) },
+                            )
+                        }
+                    }
+                    val umschalten = { download: DownloadEntity ->
+                        if (selection.contains(download.id)) selection.remove(download.id) else selection.add(download.id)
+                        Unit
+                    }
+                    when {
+                        reiter == 0 && filme.isEmpty() || reiter == 1 && serien.isEmpty() -> DownloadsEmpty(modifier = Modifier.weight(1f))
+                        reiter == 0 -> DownloadsList(
+                            downloads = filme,
+                            onOpen = { viewModel.openDownload(it) },
+                            onDownload = { viewModel.download(it) },
+                            onDelete = { einzelLoeschen = it },
+                            selection = selection,
+                            onToggleSelection = umschalten,
+                            modifier = Modifier.weight(1f),
+                        )
+                        else -> SerienDownloads(
+                            gruppen = serien,
+                            onOpen = { viewModel.openDownload(it) },
+                            onDownload = { viewModel.download(it) },
+                            onDelete = { einzelLoeschen = it },
+                            selection = selection,
+                            onToggleSelection = umschalten,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },

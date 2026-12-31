@@ -96,6 +96,7 @@ fun DownloadItem(
     onDelete: () -> Unit = {},
     isSelected: Boolean = false,
     selectionMode: Boolean = false,
+    titel: String? = null,
 ) {
     val (download, files) = downloadFiles
     val context = LocalContext.current
@@ -105,7 +106,9 @@ fun DownloadItem(
     val staende by DownloadFortschritt.staende.collectAsState()
     val stand = staende[download.id]
     val offlineSpeicher = remember(context) { OfflineSpeicher(context) }
-    val qualitaet = remember(download.itemId) { DownloadQualitaet.von(offlineSpeicher.lesen(download.itemId).qualitaet) }
+    val angaben = remember(download.itemId) { offlineSpeicher.lesen(download.itemId) }
+    val qualitaet = DownloadQualitaet.von(angaben.qualitaet)
+    val gesehen = angaben.gesehen || (angaben.zuletzt == 0L && download.item.userData?.played == true)
 
     val isVerified by produceState(initialValue = false, downloadFiles) {
         value = withContext(Dispatchers.IO) {
@@ -126,7 +129,7 @@ fun DownloadItem(
                 onLongClick = { onToggleSelection() },
             ),
         text = {
-            val name = remember(download, context) { download.getDisplayName(context).orEmpty() }
+            val name = remember(download, context, titel) { titel ?: download.getDisplayName(context).orEmpty() }
             Text(
                 text = name,
                 overflow = TextOverflow.Ellipsis,
@@ -194,7 +197,11 @@ fun DownloadItem(
                     maxLines = 2,
                 )
                 isVerified -> Text(
-                    text = qualitaetsName(qualitaet) + " · " + Formatter.formatShortFileSize(context, files.sumOf { it.size }),
+                    text = listOfNotNull(
+                        stringResource(R.string.kinolel_dl_gesehen).takeIf { gesehen },
+                        qualitaetsName(qualitaet),
+                        Formatter.formatShortFileSize(context, files.sumOf { it.size }),
+                    ).joinToString(" · "),
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                 )

@@ -15,6 +15,7 @@ import org.jellyfin.mobile.kinolel.DownloadFortschritt
 import org.jellyfin.mobile.kinolel.DownloadQualitaet
 import org.jellyfin.mobile.kinolel.OfflineHelfer
 import org.jellyfin.mobile.kinolel.OfflineSpeicher
+import org.jellyfin.mobile.kinolel.SerienCover
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.model.api.ImageFormat
@@ -108,6 +109,9 @@ class DownloadQueue(
                     else -> download(api, queuedFile, FileDownloader.ProgressCallback.Empty)
                 }
             }
+
+            // Seriencover für die Download-Liste (Beiwerk: Fehler zählt nicht)
+            download.item.seriesId?.let { SerienCover.sicherstellen(context, api, it) }
 
             notificationProgressCallback.onEnd()
             downloadDao.update(download.copy(status = DownloadStatus.DOWNLOADED))
