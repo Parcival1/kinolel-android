@@ -314,6 +314,17 @@ def oberflaeche():
         sh('uiautomator dump /sdcard/kl-ui.xml')
         xml = sh('cat /sdcard/kl-ui.xml')
         if '<hierarchy' in xml:
+            # 31.12.2026: Der langsame Emulator meldet „Pixel Launcher isn't responding“ und verdeckt damit die App.
+            # Wegtippen – aber nie, wenn die Meldung KinoLel selbst betrifft
+            haenger = re.search(r'text="([^"]*(?:isn(?:\'|&apos;|&#39;|’)t responding|reagiert nicht)[^"]*)"', xml)
+            if haenger and 'kinolel' not in haenger.group(1).lower():
+                knopf = re.search(r'<node [^>]*text="(?:Wait|Warten)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+                print('Android-Meldung weggetippt:', haenger.group(1))
+                if knopf:
+                    x1, y1, x2, y2 = map(int, knopf.groups())
+                    sh(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
+                    time.sleep(2)
+                    continue
             return xml
         time.sleep(2)
     return ''
@@ -694,6 +705,13 @@ def main():
                 if vorher.get('fehlerDialog') and z.get('fehlerDialog') and vorher.get('dialogText') == z.get('dialogText'):
                     z['fehlerDialog'] = False
                     z['hinweis'] = 'YouTube-Fehler schon vor dem Zurück'
+                    cdp.js("document.querySelectorAll('.dialogContainer .dialog button').forEach(function(b){b.click()});true")
+                # 31.12.2026: YouTube verbietet das Einbetten dieses Trailers; kommt die Meldung genau beim Zurück, war der Player
+                # laut Protokoll schon zu („Ebene: false“) -> gehört ebenfalls nicht zur geprüften Überlagerung
+                zurueck = [p for p in z.get('protokoll') or [] if ' Zurück (' in p]
+                if z.get('fehlerDialog') and 'eingebetteten Playern' in (z.get('dialogText') or '') and zurueck and 'Ebene: false' in zurueck[-1]:
+                    z['fehlerDialog'] = False
+                    z['hinweis'] = 'YouTube-Einbettungsverbot im Moment des Zurück'
                     cdp.js("document.querySelectorAll('.dialogContainer .dialog button').forEach(function(b){b.click()});true")
                 sauber = (z.get('hash') or '').startswith('#/details') and film['id'] in (z.get('hash') or '') \
                     and not z.get('ebeneSichtbar') and not z.get('spielt') and not z.get('fehlerDialog')
