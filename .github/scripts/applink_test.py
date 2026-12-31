@@ -709,7 +709,7 @@ def main():
                 # 31.12.2026: YouTube verbietet das Einbetten dieses Trailers; kommt die Meldung genau beim Zurück, war der Player
                 # laut Protokoll schon zu („Ebene: false“) -> gehört ebenfalls nicht zur geprüften Überlagerung
                 zurueck = [p for p in z.get('protokoll') or [] if ' Zurück (' in p]
-                if z.get('fehlerDialog') and 'eingebetteten Playern' in (z.get('dialogText') or '') and zurueck and 'Ebene: false' in zurueck[-1]:
+                if z.get('fehlerDialog') and re.search('eingebetteten Playern|beágyazott lejátsz', z.get('dialogText') or '') and zurueck and 'Ebene: false' in zurueck[-1]:
                     z['fehlerDialog'] = False
                     z['hinweis'] = 'YouTube-Einbettungsverbot im Moment des Zurück'
                     cdp.js("document.querySelectorAll('.dialogContainer .dialog button').forEach(function(b){b.click()});true")

@@ -284,6 +284,7 @@ def abspielen_offline(name_muster, bildname):
     spielt = z2 == 3 or p2 > p1
     schritt(f'Offline-Wiedergabe läuft ({name_muster})', spielt)
     time.sleep(8)
+    systemdialog_weg()                  # 31.12.2026: „Pixel Launcher isn't responding“ schluckte das Zurück
     sh('input keyevent KEYCODE_BACK')   # Player schließen -> Position wird gemerkt
     time.sleep(3)
     return spielt
@@ -343,6 +344,9 @@ def main():
     netz = sh('dumpsys connectivity | grep -m1 -o "NOT_METERED"').strip()
     schritt('Emulator-Netz unbegrenzt (WLAN wie Standard „nur WLAN“)', netz == 'NOT_METERED')
     sh('cmd connectivity airplane-mode disable')
+
+    # Hänger-Meldungen anderer Apps (Pixel Launcher im Emulator) nicht anzeigen, sie schlucken sonst Tippen und Zurück
+    sh('settings put global hide_error_dialogs 1')
 
     # 1. Start + Anmeldung
     app_starten(neu=True)
