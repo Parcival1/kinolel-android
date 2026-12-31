@@ -5,7 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.Gravity
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -127,13 +130,29 @@ object Aktualisierung {
     }
 
     private fun laden(activity: AppCompatActivity, neu: Neu) {
-        val fortschritt = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            setPadding(64, 32, 64, 16)
+        // Balken und darunter „12,3 MB von 31,6 MB“ (Lel 31.12.2026); Zahlen in der Schreibweise der KinoLel-Sprache
+        val texte = activity.inKinoLelSprache
+        val bau = AlertDialog.Builder(texte)
+        val dichte = activity.resources.displayMetrics.density
+        val fortschritt = ProgressBar(bau.context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val menge = TextView(bau.context).apply {
+            textSize = 15f
+            gravity = Gravity.END
         }
-        val dialog = AlertDialog.Builder(activity.inKinoLelSprache)
+        val inhalt = LinearLayout(bau.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((24 * dichte).toInt(), (16 * dichte).toInt(), (24 * dichte).toInt(), (20 * dichte).toInt())
+            addView(fortschritt, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            addView(menge, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        fun zeige(gelesen: Long, gesamt: Long) {
+            if (gesamt > 0) fortschritt.progress = (gelesen * 100 / gesamt).toInt()
+            menge.text = if (gesamt > 0) texte.getString(R.string.kinolel_update_menge, gelesen / 1e6, gesamt / 1e6)
+                else texte.getString(R.string.kinolel_update_menge_ohne, gelesen / 1e6)
+        }
+        val dialog = bau
             .setTitle(R.string.kinolel_update_laedt)
-            .setView(fortschritt)
+            .setView(inhalt)
             .setCancelable(false)
             .show()
         activity.lifecycleScope.launch {
@@ -147,17 +166,25 @@ object Aktualisierung {
                     val verbindung = URL(neu.url).openConnection() as HttpURLConnection
                     verbindung.instanceFollowRedirects = true
                     verbindung.setRequestProperty("User-Agent", "${BuildConfig.APP_NAME}-Android/${BuildConfig.VERSION_NAME}")
-                    val gesamt = verbindung.contentLengthLong
+                    // unkomprimiert, sonst fehlt die Gesamtgröße
+                    verbindung.setRequestProperty("Accept-Encoding", "identity")
+                    val gesamt = verbindung.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
                     verbindung.inputStream.use { eingang ->
                         ziel.outputStream().use { ausgang ->
                             val puffer = ByteArray(64 * 1024)
                             var gelesen = 0L
+                            var gezeigt = -1L
                             while (true) {
                                 val n = eingang.read(puffer)
                                 if (n < 0) break
                                 ausgang.write(puffer, 0, n)
                                 gelesen += n
-                                if (gesamt > 0) activity.runOnUiThread { fortschritt.progress = (gelesen * 100 / gesamt).toInt() }
+                                // nur neu zeichnen, wenn sich die Anzeige (0,1 MB) ändert
+                                if (gelesen / 100_000 != gezeigt || gelesen == gesamt) {
+                                    gezeigt = gelesen / 100_000
+                                    val stand = gelesen
+                                    activity.runOnUiThread { zeige(stand, gesamt) }
+                                }
                             }
                         }
                     }

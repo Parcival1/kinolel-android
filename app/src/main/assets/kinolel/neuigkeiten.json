@@ -1,6 +1,18 @@
 {
   "versionen": [
     {
+      "version": "1.6",
+      "de": [
+        "Beim Aktualisieren siehst du jetzt, wie viel Megabyte schon geladen sind."
+      ],
+      "hu": [
+        "Frissítéskor mostantól látod, hány megabájt töltődött már le."
+      ],
+      "en": [
+        "While updating, you can now see how many megabytes have been downloaded."
+      ]
+    },
+    {
       "version": "1.5",
       "de": [
         "Downloads sind jetzt nach Filmen und Serien sortiert, Serien nach Staffeln.",
