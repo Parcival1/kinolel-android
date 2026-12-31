@@ -4,15 +4,21 @@
       "version": "1.5",
       "de": [
         "Downloads sind jetzt nach Filmen und Serien sortiert, Serien nach Staffeln.",
-        "Was du offline schaust, wird automatisch übernommen, sobald du wieder Internet hast: gesehen, Stelle zum Weiterschauen und geschaute Zeit."
+        "Was du offline schaust, wird automatisch übernommen, sobald du wieder Internet hast: gesehen, Stelle zum Weiterschauen und geschaute Zeit.",
+        "Heruntergeladene Titel spielen immer vom Handy, auch wenn du Internet hast.",
+        "Neu bei Serien: Nächste Folgen im WLAN automatisch laden, einstellbar für alle oder einzelne Serien."
       ],
       "hu": [
         "A letöltések mostantól filmek és sorozatok szerint rendezettek, a sorozatok évadonként.",
-        "Amit internet nélkül nézel, automatikusan átkerül, amint újra van internet: a megnézett jelölés, a folytatás helye és a nézési idő."
+        "Amit internet nélkül nézel, automatikusan átkerül, amint újra van internet: a megnézett jelölés, a folytatás helye és a nézési idő.",
+        "A letöltött címek mindig a telefonról játszódnak le, akkor is, ha van internet.",
+        "Új a sorozatoknál: a következő epizódok automatikus letöltése Wi-Fi-n, minden sorozatra vagy egyenként beállítva."
       ],
       "en": [
         "Downloads are now sorted into films and series, with series grouped by season.",
-        "What you watch offline is synced automatically once you are back online: watched status, where to resume, and time watched."
+        "What you watch offline is synced automatically once you are back online: watched status, where to resume, and time watched.",
+        "Downloaded titles always play from your phone, even when you are online.",
+        "New for series: download the next episodes automatically on Wi-Fi, for all series or individually."
       ]
     },
     {

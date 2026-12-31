@@ -70,6 +70,7 @@ class DownloadManager(
         user: UserEntity,
         items: Collection<BaseItemDto>,
         qualitaet: DownloadQualitaet,
+        zugang: ApiClient = api,
     ) {
         for (item in items) {
             val groesse = item.mediaSources?.firstOrNull()?.size
@@ -81,20 +82,21 @@ class DownloadManager(
                 ),
             )
         }
-        enqueueItems(server, user, items.map { it.id })
+        enqueueItems(server, user, items.map { it.id }, zugang)
     }
 
     suspend fun enqueueItems(
         server: ServerEntity,
         user: UserEntity,
         items: Collection<UUID>,
+        zugang: ApiClient = api,
     ) = withContext(Dispatchers.IO) {
         for (itemsChunk in items.chunked(ITEMS_BATCH)) {
             val existingItems = downloadDao.getDownloadsByItemIds(itemsChunk)
                 .filter { it.serverId == server.id }
                 .associateBy { it.itemId }
 
-            val response by api.itemsApi.getItems(
+            val response by zugang.itemsApi.getItems(
                 ids = itemsChunk,
                 fields = setOf(ItemFields.MEDIA_SOURCES, ItemFields.PATH),
             )

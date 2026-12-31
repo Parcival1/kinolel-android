@@ -284,6 +284,7 @@ fun DownloadsScreen(
                             )
                         }
                     }
+                    if (reiter == 1) NachladenSchalter()
                     val umschalten = { download: DownloadEntity ->
                         if (selection.contains(download.id)) selection.remove(download.id) else selection.add(download.id)
                         Unit

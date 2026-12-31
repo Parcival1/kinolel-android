@@ -13,6 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.data.dao.DownloadDao
 import org.jellyfin.mobile.downloads.DownloadFileType
+import org.jellyfin.mobile.app.StorageManager
+import org.jellyfin.mobile.data.entity.DownloadFiles
+import org.jellyfin.mobile.downloads.DownloadStatus
 import org.jellyfin.mobile.kinolel.DownloadQualitaet
 import org.jellyfin.mobile.kinolel.LokaleQuelle
 import org.jellyfin.mobile.kinolel.OfflineSpeicher
@@ -86,6 +89,16 @@ class QueueManager(
             else -> playOptions.mediaSourceId?.toUUIDOrNull()
         } ?: return PlayerException.InvalidPlayOptions()
 
+        if (playOptions.playFromDownloads == true) {
+            if (playOptions.mediaSourceId != null) startDownloadPlayback(itemId = itemId, playWhenReady = true)
+            return null
+        }
+
+        // KinoLel (Lel 31.12.2026): „prüft erst immer seinen lokalen download storage …, damit es nicht die internetleitung belastet“
+        if (lokalStarten(itemId, playOptions.mediaSourceId, playOptions.startPosition, playOptions.audioStreamIndex, playOptions.subtitleStreamIndex)) {
+            return null
+        }
+
         val maxStreamingBitrate = preferences?.let {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -96,25 +109,54 @@ class QueueManager(
             }.getOrNull()
         }
 
-        when (playOptions.playFromDownloads) {
-            true -> playOptions.mediaSourceId?.let {
-                startDownloadPlayback(
-                    itemId = itemId,
-                    playWhenReady = true,
-                )
-            }
-            else -> startRemotePlayback(
-                itemId = itemId,
-                mediaSourceId = playOptions.mediaSourceId,
-                maxStreamingBitrate = maxStreamingBitrate,
-                startTime = playOptions.startPosition,
-                audioStreamIndex = playOptions.audioStreamIndex,
-                subtitleStreamIndex = playOptions.subtitleStreamIndex,
-                playWhenReady = true,
-            )
-        }
+        startRemotePlayback(
+            itemId = itemId,
+            mediaSourceId = playOptions.mediaSourceId,
+            maxStreamingBitrate = maxStreamingBitrate,
+            startTime = playOptions.startPosition,
+            audioStreamIndex = playOptions.audioStreamIndex,
+            subtitleStreamIndex = playOptions.subtitleStreamIndex,
+            playWhenReady = true,
+        )
 
         return null
+    }
+
+    /**
+     * KinoLel: Titel aus dem Download abspielen, wenn er vollständig da ist und die gewünschte Tonspur und Untertitel enthält.
+     * Die Nummern der Spuren kommen vom Server. false = nicht möglich, dann vom Server abspielen.
+     */
+    private suspend fun lokalStarten(
+        itemId: UUID,
+        mediaSourceId: String?,
+        startTime: Duration?,
+        audioStreamIndex: Int?,
+        subtitleStreamIndex: Int?,
+    ): Boolean {
+        val spuren = withContext(Dispatchers.IO) {
+            val download = downloadDao.getDownloadByItemId(itemId)?.takeIf { it.status == DownloadStatus.DOWNLOADED } ?: return@withContext null
+            val files = downloadDao.getFiles(download.id)
+            if (!get<StorageManager>().verify(DownloadFiles(download, files))) return@withContext null
+            // Andere Fassung desselben Films gewählt (z. B. andere Datei auf dem Server)
+            val gewuenscht = mediaSourceId?.toUUIDOrNull()
+            val geladen = download.item.mediaSources?.firstOrNull()?.id?.toUUIDOrNull()
+            if (gewuenscht != null && gewuenscht != geladen && gewuenscht != itemId) return@withContext null
+            runCatching {
+                LokaleQuelle.bauen(download.item, DownloadQualitaet.von(OfflineSpeicher(get<Context>()).lesen(itemId).qualitaet), files).spuren
+            }.getOrNull()
+        } ?: return false
+
+        val ton = audioStreamIndex?.let { spuren[it] ?: return fehltImDownload(itemId) }
+        val untertitel = subtitleStreamIndex?.let { if (it < 0) -1 else spuren[it] ?: return fehltImDownload(itemId) }
+
+        (getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource)?.let { viewModel.stopTranscoding(it) }
+        Timber.i("KinoLel: %s wird aus dem Download abgespielt", itemId)
+        return startDownloadPlayback(itemId, startTime ?: Duration.ZERO, ton, untertitel) == null
+    }
+
+    private fun fehltImDownload(itemId: UUID): Boolean {
+        Timber.i("KinoLel: gewünschte Spur fehlt im Download von %s, vom Server abspielen", itemId)
+        return false
     }
 
     private suspend fun startDownloadPlayback(
@@ -154,8 +196,6 @@ class QueueManager(
             else -> download.item.userData?.playbackPositionTicks?.takeIf { it > 0 }?.ticks
         }
         weiter?.let { duration -> mediaSource.startTime = duration }
-        audioStreamIndex?.let { index -> mediaSource.selectAudioStream(mediaSource.audioStreams[index]) }
-        subtitleStreamIndex?.let { index -> mediaSource.selectSubtitleStream(mediaSource.subtitleStreams[index]) }
 
         _currentMediaSource.value = mediaSource
 
@@ -213,7 +253,7 @@ class QueueManager(
 
             // Ensure transcoding of the current element is stopped
             getCurrentMediaSourceOrNull()?.let { oldMediaSource ->
-                viewModel.stopTranscoding(oldMediaSource as RemoteJellyfinMediaSource)
+                (oldMediaSource as? RemoteJellyfinMediaSource)?.let { viewModel.stopTranscoding(it) }
             }
 
             _currentMediaSource.value = jellyfinMediaSource
@@ -320,36 +360,27 @@ class QueueManager(
     suspend fun previous(): Boolean {
         if (!hasPrevious()) return false
 
-        val currentMediaSource = getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return false
-
-        resetPlaybackFallback()
-
-        startRemotePlayback(
-            itemId = currentQueue[--currentQueueIndex],
-            mediaSourceId = null,
-            maxStreamingBitrate = currentMediaSource.maxStreamingBitrate,
-        )
-        return true
+        return titelWechseln(currentQueue[--currentQueueIndex])
     }
 
     suspend fun next(): Boolean {
         if (!hasNext()) return false
 
+        return titelWechseln(currentQueue[++currentQueueIndex])
+    }
+
+    /** KinoLel: auch die nächste/vorige Folge zuerst aus dem Download */
+    private suspend fun titelWechseln(itemId: UUID): Boolean {
+        val bisher = getCurrentMediaSourceOrNull() ?: return false
         resetPlaybackFallback()
 
-        when (val currentMediaSource = getCurrentMediaSourceOrNull()) {
-            is LocalJellyfinMediaSource -> startDownloadPlayback(
-                itemId = currentQueue[++currentQueueIndex],
-                playWhenReady = true,
-            )
-            is RemoteJellyfinMediaSource -> startRemotePlayback(
-                itemId = currentQueue[++currentQueueIndex],
-                mediaSourceId = null,
-                maxStreamingBitrate = currentMediaSource.maxStreamingBitrate,
-            )
-            null -> return false
-        }
-        return true
+        // Weiterschauen wie beim Abspielen vom Server: ohne Angabe von vorn
+        if (lokalStarten(itemId, null, null, null, null)) return true
+        return startRemotePlayback(
+            itemId = itemId,
+            mediaSourceId = null,
+            maxStreamingBitrate = (bisher as? RemoteJellyfinMediaSource)?.maxStreamingBitrate,
+        ) == null
     }
 
     /**

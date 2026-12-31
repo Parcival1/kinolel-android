@@ -314,6 +314,9 @@ def fernsteuerung(cdp, titel):
     bild('25-fern-play')
     z = mediensitzung()
     schritt('Fernsteuerung: Play startet den nativen Player', z[0] == 3, zustand=z)
+    # Lel 31.12.: heruntergeladene Titel immer vom Handy, auch mit Internet
+    schritt('Heruntergeladener Titel spielt online vom Handy',
+            re.search(titel['id'].replace('-', '')[:8] + r'\S* wird aus dem Download abgespielt', adb('logcat', '-d')))
     befehl("await a.sendPlayStateCommand(%s,'Pause')" % sid)
     time.sleep(4)
     z = mediensitzung()

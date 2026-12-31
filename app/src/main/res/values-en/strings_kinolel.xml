@@ -63,4 +63,10 @@
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
+    <string name="kinolel_nl_titel">Download next episodes automatically</string>
+    <string name="kinolel_nl_text">On Wi-Fi, as many new episodes are downloaded as you watched from your downloads.</string>
+    <string name="kinolel_nl_serie">Auto-download: %1$s</string>
+    <string name="kinolel_nl_standard">Default (%1$s)</string>
+    <string name="kinolel_nl_an">on</string>
+    <string name="kinolel_nl_aus">off</string>
 </resources>

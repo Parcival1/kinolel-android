@@ -21,7 +21,12 @@ import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
  * daneben. Die Spurenliste wird dafür neu durchnummeriert (der Player erwartet Index = Position in der Liste).
  */
 object LokaleQuelle {
-    data class Ergebnis(val quelle: MediaSourceInfo, val untertitel: List<MediaItem.SubtitleConfiguration>)
+    /** [spuren]: Spur-Nummer auf dem Server -> Nummer in der lokalen Datei (nur Spuren, die der Download enthält) */
+    data class Ergebnis(
+        val quelle: MediaSourceInfo,
+        val untertitel: List<MediaItem.SubtitleConfiguration>,
+        val spuren: Map<Int, Int>,
+    )
 
     private val UNTERTITEL_NAME = Regex("""^untertitel-(\d+)\.(\w+)$""")
 
@@ -43,7 +48,9 @@ object LokaleQuelle {
                 val stream = streams.firstOrNull { it.index == index } ?: return@mapNotNull null
                 konfiguration(datei, format, index, stream)
             }
-            return Ergebnis(original, untertitel)
+            val geladen = untertitelDateien.map { it.first }.toSet()
+            val spuren = streams.filter { !it.isExternal || it.index in geladen }.associate { it.index to it.index }
+            return Ergebnis(original, untertitel, spuren)
         }
 
         // Verkleinert: neue, lückenlose Spurenliste
@@ -79,7 +86,9 @@ object LokaleQuelle {
             defaultSubtitleStreamIndex = original.defaultSubtitleStreamIndex?.let { zuordnung[it] },
             size = dateien.firstOrNull { it.type == DownloadFileType.ITEM }?.size,
         )
-        return Ergebnis(quelle, untertitel)
+        val spuren = zuordnung.toMutableMap()
+        ton?.let { spur -> tonIndex?.let { spuren[spur.index] = it } }
+        return Ergebnis(quelle, untertitel, spuren)
     }
 
     private fun konfiguration(datei: DownloadFileEntity, format: String, index: Int, stream: MediaStream) =

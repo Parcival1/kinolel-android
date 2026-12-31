@@ -51,6 +51,7 @@ import org.jellyfin.mobile.player.queue.QueueManager
 import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
 import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
+import org.jellyfin.mobile.kinolel.AutoNachladen
 import org.jellyfin.mobile.kinolel.OfflineAbgleich
 import org.jellyfin.mobile.kinolel.OfflineSitzung
 import org.jellyfin.mobile.kinolel.OfflineSpeicher
@@ -348,7 +349,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         val gesehen = beendet && (player.playbackState == Player.STATE_ENDED || (laufzeit > 0 && position >= laufzeit * 9 / 10))
         val server = appPreferences.currentServerId ?: 0
         val benutzer = appPreferences.currentUserId ?: 0
+        val schonGesehen = offlineSpeicher.lesen(mediaSource.itemId).gesehen
         offlineSpeicher.positionMerken(mediaSource.itemId, position.milliseconds.inWholeTicks, gesehen, server, benutzer)
+        if (gesehen && !schonGesehen) AutoNachladen.folgeGeschaut(getApplication(), mediaSource.item, server, benutzer)
 
         // Geschaute Zeit (ohne Pausen) für die Statistik
         val sitzung = lokaleSitzung?.takeIf { it.itemId == mediaSource.itemId }
@@ -538,6 +541,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         (mediaSourceOrNull as? LocalJellyfinMediaSource)?.let { lokal ->
             lokaleZeitZaehlen(false)
             lokalePositionMerken(lokal, beendet = true)
+            // Wie bei Filmen vom Server: Die Weboberfläche muss wissen, dass der Player zu ist (sonst geht der nächste Tipp ins Leere)
+            playerOrNull?.let { player ->
+                val stelle = if (player.playbackState == Player.STATE_ENDED) lokal.runTime.inWholeMilliseconds else player.currentPosition
+                webappFunctionChannel.call("window.ExoPlayer && window.ExoPlayer.kinolelBeendet && window.ExoPlayer.kinolelBeendet($stelle);")
+            }
             // Mit Netz sofort, sonst sobald wieder welches da ist
             OfflineAbgleich.einplanen(getApplication())
             return
