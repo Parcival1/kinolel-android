@@ -381,6 +381,14 @@ def main():
         warten(cdp, "/^#\\/home/.test(location.hash)", 60)
         a = titel_suchen(cdp, TITEL_A, 'Movie')
     b = titel_suchen(cdp, TITEL_B, 'Episode')
+    # 31.12.2026: kurz nach der Anmeldung kam die Antwort einmal leer zurück (Sitzung gültig) -> noch bis zu 5-mal fragen
+    for versuch in range(5):
+        if a and b:
+            break
+        print(f'Testtitel leer, Versuch {versuch + 2}; Seite: ' + str(cdp.js("location.hash+' '+document.readyState+' angemeldet='+!!(window.ApiClient&&ApiClient.accessToken())")))
+        time.sleep(6)
+        a = a or titel_suchen(cdp, TITEL_A, 'Movie')
+        b = b or titel_suchen(cdp, TITEL_B, 'Episode')
     schritt('Testtitel gefunden', a and b, a=a and a['name'], b=b and b['name'])
     if not (a and b):
         return 1
