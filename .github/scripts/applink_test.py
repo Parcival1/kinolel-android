@@ -689,6 +689,12 @@ def main():
                 z['protokoll'] = cdp.js("window.KinoLelTrailer ? window.KinoLelTrailer.protokoll.slice(-10) : null")
                 z['verlauf'] = cdp.js('history.length')
                 z['vor_zurueck'] = vorher
+                # YouTube verweigert den Trailer auf GitHub-Rechnern manchmal: Jellyfins Dialog „Wiedergabefehler“ steht dann schon
+                # VOR dem Zurück da. Das ist kein Fehler beim Verlassen – aber nur, wenn es derselbe Dialog ist.
+                if vorher.get('fehlerDialog') and z.get('fehlerDialog') and vorher.get('dialogText') == z.get('dialogText'):
+                    z['fehlerDialog'] = False
+                    z['hinweis'] = 'YouTube-Fehler schon vor dem Zurück'
+                    cdp.js("document.querySelectorAll('.dialogContainer .dialog button').forEach(function(b){b.click()});true")
                 sauber = (z.get('hash') or '').startswith('#/details') and film['id'] in (z.get('hash') or '') \
                     and not z.get('ebeneSichtbar') and not z.get('spielt') and not z.get('fehlerDialog')
                 if not sauber:

@@ -131,7 +131,6 @@ jobs:
           script: |
             bash .github/scripts/rauchtest.sh
             python3 .github/scripts/applink_test.py rauchtest/applink
-            python3 .github/scripts/start_test.py rauchtest/start
 
       - name: Runner-Diagnose bei Fehler (Speicher, OOM, KVM)
         if: failure()
@@ -151,6 +150,60 @@ jobs:
           cat rauchtest/sprache.txt rauchtest/neuigkeiten.txt 2>/dev/null || true
           if grep -hE "FEHLT|FEHLER|NICHT ungarisch|nicht geprüft" rauchtest/sprache.txt rauchtest/neuigkeiten.txt; then echo "::error::Rauchtest mit Fehlern"; exit 1; fi
           python3 -c "import json,sys; e=json.load(open('rauchtest/applink/ergebnis.json')); f=[k for k,v in e.items() if not (v.get('ok') if isinstance(v,dict) else v)]; print('App-Link-Fehler:', f) if f else print('App-Link alles OK'); sys.exit(1 if f else 0)"
+
+  # KinoLel (Lel 30.12.2026): schneller Start – eigener Emulator (der Rauchtest verstellt am Ende die Geräteuhr und blieb danach oft hängen)
+  starttest:
+    name: Start-Test im Emulator (Oberfläche aus der App)
+    concurrency:
+      group: kinolel-hilfe-starttest
+      cancel-in-progress: false
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: APK holen
+        uses: actions/download-artifact@v8
+        with:
+          name: kinolel-android-apk
+          path: apk
+
+      - name: KVM freischalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Python-Werkzeug für die WebView-Steuerung
+        run: pip3 install --quiet websocket-client
+
+      - name: Emulator starten, Start-Test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          KINOLEL_TEST_PW: ${{ secrets.KINOLEL_TEST_PW }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            mkdir -p rauchtest
+            adb install -r apk/*.apk
+            python3 .github/scripts/start_test.py rauchtest/start
+
+      - name: Ergebnis hochladen
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: starttest
+          path: rauchtest/
+          if-no-files-found: ignore
+
+      - name: Ergebnis prüfen
+        run: |
           python3 -c "import json,sys; e=json.load(open('rauchtest/start/ergebnis.json')); [print(k, v) for k,v in e.items()]; f=[k for k,v in e.items() if not v['ok']]; print('Start-Fehler:', f) if f else print('Schneller Start alles OK'); sys.exit(1 if f else 0)"
 
   # KinoLel (Lel 20.10.2026): Downloads wie bei Netflix – Herunterladen, Flugmodus, offline abspielen, Position nachmelden.
@@ -225,7 +278,7 @@ jobs:
   veroeffentlichen:
     # Lel 25.10.: erst nach grünem Test sichtbar (Entwurf -> veröffentlicht); apps.json übernimmt nur veröffentlichte
     name: Release veröffentlichen (nur bei Tag v*, nach grünem Test)
-    needs: [build, rauchtest, downloadtest]
+    needs: [build, rauchtest, starttest, downloadtest]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
