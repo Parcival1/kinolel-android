@@ -109,6 +109,8 @@ try:
         merke('fertig geladen, Installation kann beginnen', xml)
 finally:
     bremse(None)
+    with open(os.path.join(AUS, 'update-ereignisse.txt'), 'w', encoding='utf-8') as f:  # Auf- und Abbau der Ansichten
+        f.write('\n'.join(z for z in adb('logcat', '-d', '-b', 'events').splitlines() if PAKET in z))
 absturz = [z for z in adb('logcat', '-d', '-b', 'crash').splitlines() if f'Process: {PAKET}' in z]
 merke('ohne Absturz', not absturz, absturz[:2])
 sys.exit(1 if fehler else 0)

@@ -57,10 +57,12 @@ object Aktualisierung {
             val vorlieben = activity.getSharedPreferences(VORLIEBEN, Context.MODE_PRIVATE)
             val jetzt = System.currentTimeMillis()
             if (!vonHand && jetzt - vorlieben.getLong("zuletzt", 0) < MIN_ABSTAND_MS) return@launch
-            vorlieben.edit { putLong("zuletzt", jetzt) }
 
             val ergebnis = withContext(Dispatchers.IO) { runCatching { suchen() } }
             if (activity.isFinishing || activity.isDestroyed || zeigt) return@launch
+            // erst jetzt merken: Baut Android die Ansicht während der Abfrage neu auf, sucht die neue Ansicht selbst noch einmal
+            // (31.12.2026: sonst ging der Hinweis verloren und die nächste Suche war 60 s gesperrt)
+            vorlieben.edit { putLong("zuletzt", jetzt) }
             if (ergebnis.isFailure) {
                 if (vonHand) Toast.makeText(activity.inKinoLelSprache, R.string.kinolel_update_keine_verbindung, Toast.LENGTH_LONG).show()
                 return@launch
