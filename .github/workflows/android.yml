@@ -191,7 +191,9 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # 31.12.2026: mit swiftshader_indirect stürzte der ganze Emulator in 13 von 14 Läufen ab (App 1.4 wie 1.5),
+          # mit swangle_indirect in 0 von 7
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             mkdir -p rauchtest

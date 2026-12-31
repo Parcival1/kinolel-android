@@ -127,17 +127,18 @@ def ablauf():
             sh(f'am force-stop {PAKET}')
             time.sleep(3)
             adb('shell', 'am', 'start', '-W', '-n', START)
-            xml, ende = '', time.time() + 90
+            xml, ende = '', time.time() + 180
             while time.time() < ende and 'nicht erreichbar' not in xml and 'cannot be reached' not in xml and 'nem érhető el' not in xml:
                 time.sleep(3)
                 xml = oberflaeche()
             bild('start-4-server-weg')
             merke('Server nicht erreichbar: Hinweis statt leerer Seite',
-                  any(w in xml for w in ('nicht erreichbar', 'cannot be reached', 'nem érhető el')), protokoll()[-3:])
+                  any(w in xml for w in ('nicht erreichbar', 'cannot be reached', 'nem érhető el')),
+                  {'texte': re.findall(r'text="([^"]+)"', xml)[:6], 'log': protokoll()[-3:]})
         finally:
             sperre(False)
         # Die App baut die Seite neu auf: immer neu verbinden, die alte WebView verschwindet dabei
-        da, ende = False, time.time() + 120
+        da, ende = False, time.time() + 180
         while not da and time.time() < ende:
             cdp = cdp_verbinden(20)
             da = bool(cdp) and warten(cdp, OVERLAY_WEG, 8)
