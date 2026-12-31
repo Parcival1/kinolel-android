@@ -124,8 +124,9 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7
-          # Emulator 37.2.12.0 fest (lief bis v1.2 stabil)
-          emulator-build: 16428233
+          # 31.12.2026: Der festgehaltene Emulator 37.2.12.0 fror in 4 von 6 Läufen ein (adb antwortet nicht mehr);
+          # der TV-Test läuft mit aktuellem Emulator und diesen Optionen durchgehend stabil
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             bash .github/scripts/rauchtest.sh
@@ -194,8 +195,9 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7
-          # Emulator 37.2.12.0 fest (lief bis v1.2 stabil)
-          emulator-build: 16428233
+          # 31.12.2026: Der festgehaltene Emulator 37.2.12.0 fror in 4 von 6 Läufen ein (adb antwortet nicht mehr);
+          # der TV-Test läuft mit aktuellem Emulator und diesen Optionen durchgehend stabil
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             adb install -r apk/*.apk

@@ -137,7 +137,8 @@ TRAILER_ZUSTAND = """(function(){
   return {hash: location.hash.slice(0, 70), ebenen: ebenen.length, ebeneSichtbar: ebenen.some(sichtbar),
           spielt: !!(pm && pm.isPlaying && pm.isPlaying()), player: p ? p.id : null,
           hideScroll: document.body.classList.contains('hide-scroll'),
-          fehlerDialog: Array.from(document.querySelectorAll('.dialogContainer .dialog')).some(sichtbar)};
+          fehlerDialog: Array.from(document.querySelectorAll('.dialogContainer .dialog')).some(sichtbar),
+          dialogText: Array.from(document.querySelectorAll('.dialogContainer .dialog')).filter(sichtbar).map(function(e){return e.innerText.trim().slice(0,160)}).join(' | ')};
 })()"""
 
 
@@ -680,12 +681,14 @@ def main():
                 time.sleep(2)
                 cdp.js("document.querySelector('.btnPlayTrailer:not(.hide)').click();true")
                 time.sleep(warte)
+                vorher = cdp.js(TRAILER_ZUSTAND) or {}
                 sh('input keyevent KEYCODE_BACK')
                 time.sleep(10)  # ein noch ladender Trailer hätte jetzt seine Ebene über die Seite gelegt
                 z = cdp.js(TRAILER_ZUSTAND) or {}
                 bild(f'applink-5-trailer-{warte}s')
                 z['protokoll'] = cdp.js("window.KinoLelTrailer ? window.KinoLelTrailer.protokoll.slice(-10) : null")
                 z['verlauf'] = cdp.js('history.length')
+                z['vor_zurueck'] = vorher
                 sauber = (z.get('hash') or '').startswith('#/details') and film['id'] in (z.get('hash') or '') \
                     and not z.get('ebeneSichtbar') and not z.get('spielt') and not z.get('fehlerDialog')
                 if not sauber:
