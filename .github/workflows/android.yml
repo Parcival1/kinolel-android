@@ -255,7 +255,7 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: python3 .github/scripts/update_test.py testapk/test.apk de.kinolel.app.debug org.jellyfin.mobile.MainActivity 6000 updatetest
+          script: python3 .github/scripts/update_test.py testapk/test.apk de.kinolel.app.debug org.jellyfin.mobile.MainActivity 400 updatetest
 
       - name: Ergebnis hochladen
         if: always()
