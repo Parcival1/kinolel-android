@@ -269,15 +269,27 @@ def vorschau_beim_ziehen(name):
     def gezeigt():
         return [z.split('KinoLel Vorschaubilder: ', 1)[1].strip() for z in adb('logcat', '-d').splitlines() if 'KinoLel Vorschaubilder: Bild ' in z]
     vorher = len(gezeigt())
-    sh('cmd media_session dispatch pause')
-    time.sleep(3)
+    def angehalten():
+        text_ = sh('dumpsys media_session')
+        m = re.search(r'state=PlaybackState \{state=\w*\(?(\d+)', text_[max(0, text_.find('package=' + PAKET)):])
+        return bool(m) and m.group(1) == '2'
+    for befehl in ('cmd media_session dispatch pause', 'input keyevent KEYCODE_MEDIA_PAUSE', 'cmd media_session dispatch pause'):
+        sh(befehl)
+        time.sleep(3)
+        if angehalten():
+            break
+    print('angehalten:', angehalten(), flush=True)
     breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
     m = None
-    for _ in range(5):
-        sh('timeout 30 uiautomator dump /sdcard/kl-leiste.xml')
-        m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/kl-leiste.xml'))
+    for _ in range(8):
+        sh('rm -f /sdcard/kl-leiste.xml; timeout 30 uiautomator dump /sdcard/kl-leiste.xml')
+        xml = sh('cat /sdcard/kl-leiste.xml')
+        m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
         if m:
             break
+        if '<hierarchy' not in xml:  # nichts gelesen: nicht tippen, sonst verschwindet die Leiste wieder
+            time.sleep(2)
+            continue
         sh(f'input tap {min(breite, hoehe) // 2} {min(breite, hoehe) // 3}')
         time.sleep(2)
     if not m:

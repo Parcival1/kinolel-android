@@ -401,6 +401,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     /** Bisherigen Sender beim Server beenden; der Player zeigt so lange das letzte Bild. */
     suspend fun senderSchliessen(quelle: RemoteJellyfinMediaSource) {
         senderWechsel = true
+        live.neu() // der alte Rückstand gilt für den neuen Sender nicht
         playerOrNull?.stop()
         try {
             withContext(Dispatchers.IO) {

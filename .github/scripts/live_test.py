@@ -140,6 +140,8 @@ def bediene(aktion, pruefung, frist=6):
     """Leiste einblenden, gleich danach [aktion]; wiederholen, bis [pruefung] stimmt"""
     for pause in (0.7, 1.2, 0.4, 1.7, 0.9):
         time.sleep(4)
+        if pruefung():  # kam verspätet: nicht noch einmal tippen, das träfe schon das Geöffnete
+            return True
         antippen()
         time.sleep(pause)
         aktion()
@@ -183,7 +185,7 @@ def unten(b):
 
 
 def zeiten(liste):
-    return re.findall(r'(?<![-\d:])\d{1,2}:\d\d(?![\d:])', text(liste))
+    return re.findall(r'(?<![-\d:])\d{1,2}:\d\d(?::\d\d)?(?![\d:])', text(liste))
 
 
 def abstand(b):
@@ -195,6 +197,21 @@ def abstand(b):
 
 
 LEISTE_Y = [0]
+
+
+def steht_da(b, kasten, wort):
+    """Ein bestimmtes Wort lesen; kurze Namen wie „ZDF“ erkennt tesseract nicht in jeder Größe"""
+    w, h = b.size
+    teil = ImageOps.grayscale(b.crop((int(kasten[0] * w), int(kasten[1] * h), int(kasten[2] * w), int(kasten[3] * h))))
+    for mal in (2, 3, 4):
+        for grenze in (190, 225):
+            puffer = io.BytesIO()
+            teil.resize((teil.width * mal, teil.height * mal)).point(lambda p: 0 if p > grenze else 255).save(puffer, 'PNG')
+            for psm in ('7', '6', '11'):
+                gelesen = subprocess.run(['tesseract', 'stdin', 'stdout', '--psm', psm], input=puffer.getvalue(), capture_output=True).stdout.decode('utf-8', 'replace')
+                if wort.lower() in gelesen.lower():
+                    return gelesen.strip()
+    return None
 
 
 def suche(b, muster):
@@ -211,15 +228,27 @@ def vorschau_beim_ziehen(name):
     def gezeigt():
         return [z.split('KinoLel Vorschaubilder: ', 1)[1].strip() for z in adb('logcat', '-d').splitlines() if 'KinoLel Vorschaubilder: Bild ' in z]
     vorher = len(gezeigt())
-    sh('cmd media_session dispatch pause')
-    time.sleep(3)
+    def angehalten():
+        text_ = sh('dumpsys media_session')
+        m = re.search(r'state=PlaybackState \{state=\w*\(?(\d+)', text_[max(0, text_.find('package=' + PAKET)):])
+        return bool(m) and m.group(1) == '2'
+    for befehl in ('cmd media_session dispatch pause', 'input keyevent KEYCODE_MEDIA_PAUSE', 'cmd media_session dispatch pause'):
+        sh(befehl)
+        time.sleep(3)
+        if angehalten():
+            break
+    print('angehalten:', angehalten(), flush=True)
     breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
     m = None
-    for _ in range(5):
-        sh('timeout 30 uiautomator dump /sdcard/kl-leiste.xml')
-        m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/kl-leiste.xml'))
+    for _ in range(8):
+        sh('rm -f /sdcard/kl-leiste.xml; timeout 30 uiautomator dump /sdcard/kl-leiste.xml')
+        xml = sh('cat /sdcard/kl-leiste.xml')
+        m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
         if m:
             break
+        if '<hierarchy' not in xml:  # nichts gelesen: nicht tippen, sonst verschwindet die Leiste wieder
+            time.sleep(2)
+            continue
         sh(f'input tap {min(breite, hoehe) // 2} {min(breite, hoehe) // 3}')
         time.sleep(2)
     if not m:
@@ -299,7 +328,8 @@ def ablauf():
         u, o = unten(b), worte(b, (0, 0, 0.6, 0.4))
         merke('Live: „Live“ links in der Leiste', punkt and any(re.match('l[il1]ve', x, re.I) for x, _, _ in u), text(u))
         merke('Live: keine Zeiten wie 00:58/01:06, kein Abstand', not zeiten(u) and abstand(b) is None, text(u))
-        merke('Live: Titel ist der Sendername ohne Nummer', erster['name'].split()[0].lower() in text(o).lower() and not re.search(r'\b\d+ -', text(o)), text(o))
+        titel = steht_da(b, (0.115, 0.08, 0.5, 0.145), erster['name'])
+        merke('Live: Titel ist der Sendername ohne Nummer', titel and not re.search(r'\d', titel), titel)
         programm = next(((x, y) for t, x, y in o if t.lower().startswith('programm')), None)
         merke('Live: Knopf „Programm“ oben links', programm, text(o))
         if not (punkt and programm):
@@ -346,8 +376,9 @@ def ablauf():
             merke('Senderwechsel aus dem Programm', warte(lambda: cdp.js(LAEUFT) == zweiter['name'], 40), cdp.js(LAEUFT))
             merke('Bild läuft nach dem Senderwechsel', *bewegt('13-gewechselt'))
             b = leiste('14-leiste-gewechselt')
-            merke('Nach dem Wechsel live, Titel passt', roter_punkt(b) and abstand(b) is None
-                  and zweiter['name'].split()[0].lower() in text(worte(b, (0, 0, .6, .25))).lower(), text(worte(b, (0, 0, .6, .25))))
+            titel = steht_da(b, (0.115, 0.08, 0.5, 0.145), zweiter['name'])
+            merke('Nach dem Wechsel live, Titel passt', roter_punkt(b) and abstand(b) is None and titel, f'{titel} | {meldungen()[-3:]}')
+            merke('Beim Wechsel kein alter Abstand', not any(m.startswith(zweiter['name'] + ' -') for m in meldungen()), meldungen()[-4:])
 
         # 4. Qualität (vierter Knopf von links, Untertitel-Knopf gibt es bei Sendern nicht)
         def menue():
@@ -386,10 +417,11 @@ def ablauf():
             spiele(cdp, film['id'])
             warte(lambda: cdp.js(LAEUFT) == film['name'], 60)
             time.sleep(6)
-            b = leiste('20-film')
+            da, meldung = vorschau_beim_ziehen('21-vorschau')
+            merke('Film: Vorschaubild beim Ziehen der Zeitleiste', da, meldung)
+            b = Image.open(os.path.join(AUS, '21-vorschau-2.png')).convert('RGB') if da else foto('20-film')
             u = unten(b)
             merke('Film: normale Leiste mit Zeiten, ohne „Live“', len(zeiten(u)) >= 2 and not roter_punkt(b) and 'programm' not in text(worte(b, (0, 0, .6, .4))).lower(), text(u))
-            merke('Film: Vorschaubild beim Ziehen der Zeitleiste', *vorschau_beim_ziehen('21-vorschau'))
             time.sleep(6)
             merke('Film läuft nach dem Ziehen weiter', warte(lambda: cdp.js(LAEUFT) == film['name'], 10))
             sh('input keyevent KEYCODE_BACK')
