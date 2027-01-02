@@ -146,6 +146,9 @@ def ablauf():
         for recht in ('BLUETOOTH_CONNECT', 'POST_NOTIFICATIONS'):
             sh(f'pm grant {PAKET} android.permission.{recht}')
         sh(f'cmd locale set-app-locales {PAKET} --locales de-DE')
+        # Startbildschirm aus: Er hängt unter Last und verdeckt dann die App; Vollbild-Hinweis von Android vorab bestätigen
+        sh('pm disable-user --user 0 com.google.android.apps.nexuslauncher')
+        sh('settings put secure immersive_mode_confirmations confirmed')
         sh('wm size 720x1600')
         sh('wm density 280')
         DICHTE = 280 / 160
