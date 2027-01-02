@@ -92,7 +92,7 @@ try:
     bild('update-1-hinweis')
     if merke('Hinweis auf neue Version', xml):
         time.sleep(8)  # die Seite dahinter soll fertig sein, bevor das Netz gebremst wird
-        xml = ui()
+        xml = warte(r'Jetzt aktualisieren|Update now|Frissítés most', 60) or ''  # einzelnes Auslesen schlägt manchmal fehl (02.01.2027)
         bremse(TEMPO)
         merke('„Jetzt aktualisieren“ angetippt', tippe(xml, 'Jetzt aktualisieren|Update now|Frissítés most'))
         # Bildschirmfotos + Texterkennung: uiautomator liest nur ein ruhiges Bild, hier ändert sich die Zahl laufend
