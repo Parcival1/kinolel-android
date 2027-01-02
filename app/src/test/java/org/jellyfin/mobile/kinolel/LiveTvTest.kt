@@ -5,44 +5,63 @@ import io.kotest.matchers.shouldBe
 
 /** KinoLel (Lel 01./02.01.2027): Live-Leiste – „Live“ oder Abstand „-1:23“ */
 class LiveTvTest : FunSpec({
-    test("normale Wiedergabe bleibt live, auch wenn der Player beim Start erst aufholt") {
+    test("normale Wiedergabe bleibt live, auch wenn das Netz hakt") {
         var uhr = 100_000L
         val stand = LiveStand { uhr }
-        stand.melde(0, spielt = false)
-        stand.melde(2_000, spielt = true)
-        uhr += 3_000 // 2 s Nachladen gleich am Anfang
-        stand.melde(3_000, spielt = true)
-        stand.hinter(3_000) shouldBe 0
+        stand.melde(2_000, angehalten = false)
         uhr += 60_000
-        stand.melde(63_000, spielt = true)
-        stand.istLive(63_000) shouldBe true
-        stand.ende(63_000) shouldBe 63_000
+        stand.melde(62_000, angehalten = false)
+        stand.istLive(62_000) shouldBe true
+        stand.ende(62_000) shouldBe 62_000
+        repeat(24) { // 12 s Nachladen
+            uhr += 500
+            stand.melde(62_000, angehalten = false)
+        }
+        stand.istLive(62_000) shouldBe true
     }
 
-    test("Pause und Zurückspulen liegen hinter live, der Sprung zurück ist wieder live") {
+    test("Zurückspulen liegt hinter live, der Sprung zurück ist wieder live") {
         var uhr = 0L
         val stand = LiveStand { uhr }
-        stand.melde(5_000, spielt = true)
-        uhr = 30_000
-        stand.istLive(35_000) shouldBe true
-        uhr = 53_000 // 23 s Pause
-        stand.melde(35_000, spielt = false)
-        stand.istLive(35_000) shouldBe false
-        LiveStand.abstand(stand.hinter(35_000)) shouldBe "-0:23"
-        stand.ende(35_000) shouldBe 58_000
+        stand.melde(30_000, angehalten = false)
         stand.gespult()
-        stand.angekommen(56_000)
-        stand.istLive(56_000) shouldBe true
+        stand.melde(20_000, angehalten = false)
+        LiveStand.abstand(stand.hinter(20_000)) shouldBe "-0:10"
+        uhr = 15_000
+        stand.melde(35_000, angehalten = false)
+        stand.hinter(35_000) shouldBe 10_000
+        stand.ende(35_000) shouldBe 45_000
+        stand.gespult()
+        stand.angekommen(44_000)
+        stand.melde(44_000, angehalten = false)
+        stand.istLive(44_000) shouldBe true
     }
 
-    test("gleich nach dem Einschalten zurückgespult zählt nicht als live") {
+    test("Pause: Abstand wächst und bleibt nach dem Weiterspielen") {
         var uhr = 0L
         val stand = LiveStand { uhr }
-        stand.melde(12_000, spielt = true)
+        stand.melde(30_000, angehalten = false)
+        stand.melde(30_000, angehalten = true)
+        uhr = 23_000
+        stand.melde(30_000, angehalten = true)
+        LiveStand.abstand(stand.hinter(30_000)) shouldBe "-0:23"
+        stand.melde(30_000, angehalten = false)
+        uhr = 33_000
+        stand.melde(40_000, angehalten = false)
+        LiveStand.abstand(stand.hinter(40_000)) shouldBe "-0:23"
+    }
+
+    test("kurze Pause zählt nicht") {
+        var uhr = 0L
+        val stand = LiveStand { uhr }
+        stand.melde(30_000, angehalten = false)
+        stand.melde(30_000, angehalten = true)
         uhr = 2_000
-        stand.gespult()
-        stand.melde(4_000, spielt = true)
-        stand.hinter(4_000) shouldBe 10_000
+        stand.melde(30_000, angehalten = false)
+        stand.istLive(30_000) shouldBe true
+        uhr = 62_000
+        stand.melde(90_000, angehalten = false)
+        stand.hinter(90_000) shouldBe 0
     }
 
     test("Abstand wie beim ZDF") {

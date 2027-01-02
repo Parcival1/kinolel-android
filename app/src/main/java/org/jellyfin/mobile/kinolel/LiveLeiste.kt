@@ -119,7 +119,7 @@ class LiveLeiste(
     }
 
     private fun takt() {
-        viewModel.playerOrNull?.let { viewModel.live.melde(it.currentPosition, it.isPlaying) }
+        viewModel.playerOrNull?.let { viewModel.live.melde(it.currentPosition, angehalten = !it.playWhenReady) }
         male()
         val jetzt = System.currentTimeMillis()
         if (jetzt >= naechsteAbfrage) {

@@ -366,11 +366,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     fun zuLive() {
         val player = playerOrNull ?: return
         val stelle = player.currentPosition
-        if (!live.istLive(stelle)) {
-            val ziel = player.liveStelle()
-            if (ziel != null && ziel > stelle) player.seekTo(ziel)
-            live.angekommen(player.currentPosition)
-        }
+        val ziel = player.liveStelle()
+        // Auch nach Hängern im Netz: ein Tipp auf „Live“ holt auf
+        if (ziel != null && ziel - stelle >= LiveStand.ABSTAND_MS) player.seekTo(ziel)
+        live.angekommen(player.currentPosition)
         player.play()
     }
 

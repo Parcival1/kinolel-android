@@ -87,41 +87,43 @@ enum class LiveStufe(val hoehe: Int, val datenrate: Int) {
 }
 
 /**
- * Wo ist gerade „live“? Der Stream wächst ab dem Einschalten des Senders, Abspielstellen zählen ab dort. Die Stelle beim
- * Einschalten gilt als live und läuft mit der Uhr weiter; wer pausiert oder zurückspult, liegt dahinter (wie im Web-Player).
+ * Wo ist gerade „live“? Der Stream wächst ab dem Einschalten des Senders, Abspielstellen zählen ab dort. Solange niemand
+ * zurückspult oder anhält, ist die Abspielstelle live – auch wenn das Netz zwischendurch hakt („ansonsten keine Zahl“,
+ * Lel 01.01.2027). Ab dem Zurückspulen oder Anhalten läuft die Live-Stelle mit der Uhr weiter.
  */
 class LiveStand(private val uhr: () -> Long = SystemClock::elapsedRealtime) {
     /** Uhrzeit, zu der die Stelle 0 live war */
     private var nullpunkt: Long? = null
-    private var festAb = 0L
+    private var zurueckgespult = false
+
+    /** Die Abspielstelle gilt als Live-Stelle */
+    private var folgt = true
 
     /** Neuer Sender oder neu geöffneter Stream */
     fun neu() {
         nullpunkt = null
+        zurueckgespult = false
     }
 
-    /** Laufend aufrufen. Kurz nach dem Start holt der Player noch auf, so lange zählt seine Stelle als live. */
-    fun melde(stelle: Long, spielt: Boolean) {
-        if (!spielt) return
-        val jetzt = uhr()
-        val bisher = nullpunkt
-        if (bisher == null) {
-            nullpunkt = jetzt - stelle
-            festAb = jetzt + ANLAUF_MS
-        } else if (jetzt < festAb) {
-            nullpunkt = maxOf(bisher, jetzt - stelle)
-        }
+    /** Laufend aufrufen; [angehalten]: Pause gedrückt (Nachladen zählt nicht) */
+    fun melde(stelle: Long, angehalten: Boolean) {
+        // Nach einer längeren Pause bleibt der Rückstand, bis jemand auf „Live“ tippt
+        if (!folgt && !istLive(stelle)) zurueckgespult = true
+        folgt = !angehalten && !zurueckgespult
+        if (nullpunkt == null || folgt) nullpunkt = uhr() - stelle
     }
 
-    /** Es wurde gespult: Die Stelle des Players sagt nichts mehr darüber, wo live ist. */
+    /** Es wurde gespult. */
     fun gespult() {
-        festAb = 0L
+        zurueckgespult = true
+        folgt = false
     }
 
     /** Der Player steht jetzt an der Live-Stelle. */
     fun angekommen(stelle: Long) {
         nullpunkt = uhr() - stelle
-        festAb = uhr() + ANLAUF_MS
+        zurueckgespult = false
+        folgt = true
     }
 
     /** Live-Stelle in ms seit dem Einschalten */
@@ -134,7 +136,6 @@ class LiveStand(private val uhr: () -> Long = SystemClock::elapsedRealtime) {
     companion object {
         /** Ab so viel Rückstand gilt es als zurückgespult (wie ABSTAND in kinolel.js) */
         const val ABSTAND_MS = 5_000L
-        private const val ANLAUF_MS = 5_000L
         private const val MS_JE_SEKUNDE = 1_000L
         private const val SEKUNDEN = 60L
 

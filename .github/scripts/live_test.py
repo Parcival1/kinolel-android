@@ -18,7 +18,7 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 HIER = os.path.dirname(os.path.abspath(__file__))
 exec(open(os.path.join(HIER, 'applink_test.py'), encoding='utf-8').read().split('\ndef loeschhinweis_test')[0])
 START = f'{PAKET}/org.jellyfin.mobile.MainActivity'
-DICHTE = 2.625  # wird gelesen
+DICHTE = 1.75
 LAEUFT = ("(async()=>{const a=ApiClient;const s=(await a.getSessions({deviceId:a.deviceId()}))||[];"
           "const x=s.find(v=>v.DeviceId===a.deviceId());return x&&x.NowPlayingItem?x.NowPlayingItem.Name:null})()")
 
@@ -53,7 +53,7 @@ def worte(b, kasten, hell=True):
     """Texterkennung in einem Ausschnitt (Anteile links, oben, rechts, unten): [(Wort, x, y)] in Bildpunkten"""
     w, h = b.size
     k = (int(kasten[0] * w), int(kasten[1] * h), int(kasten[2] * w), int(kasten[3] * h))
-    teil = ImageOps.grayscale(b.crop(k)).resize(((k[2] - k[0]) * 2, (k[3] - k[1]) * 2))
+    teil = ImageOps.grayscale(b.crop(k)).resize(((k[2] - k[0]) * 3, (k[3] - k[1]) * 3))
     if hell:  # weiße Schrift vor Bild: alles nicht Helle wird weiß, die Schrift schwarz
         teil = teil.point(lambda p: 0 if p > 205 else 255)
     puffer = io.BytesIO()
@@ -62,7 +62,7 @@ def worte(b, kasten, hell=True):
     liste = []
     for z in csv.DictReader(io.StringIO(aus), delimiter='\t', quoting=csv.QUOTE_NONE):
         if (z.get('text') or '').strip():
-            liste.append((z['text'].strip(), k[0] + (int(z['left']) + int(z['width']) / 2) / 2, k[1] + (int(z['top']) + int(z['height']) / 2) / 2))
+            liste.append((z['text'].strip(), k[0] + (int(z['left']) + int(z['width']) / 2) / 3, k[1] + (int(z['top']) + int(z['height']) / 2) / 3))
     return liste
 
 
@@ -76,7 +76,7 @@ def roter_punkt(b):
     px = b.load()
     treffer = [(x, y) for y in range(h // 2, h) for x in range(0, w // 4)
                if px[x, y][0] > 240 and 75 < px[x, y][1] < 110 and 75 < px[x, y][2] < 110]
-    if len(treffer) < 40:
+    if len(treffer) < 20:
         return None
     xs, ys = sorted(x for x, _ in treffer), sorted(y for _, y in treffer)
     return xs[len(xs) // 2], ys[len(ys) // 2]
@@ -146,8 +146,9 @@ def ablauf():
         for recht in ('BLUETOOTH_CONNECT', 'POST_NOTIFICATIONS'):
             sh(f'pm grant {PAKET} android.permission.{recht}')
         sh(f'cmd locale set-app-locales {PAKET} --locales de-DE')
-        m = re.findall(r'(\d+)', sh('wm density'))
-        DICHTE = int(m[-1]) / 160
+        sh('wm size 720x1600')
+        sh('wm density 280')
+        DICHTE = 280 / 160
         adb('logcat', '-c')
         adb('shell', 'am', 'start', '-W', '-n', START)
         cdp = cdp_verbinden()
@@ -162,7 +163,8 @@ def ablauf():
                         "return r.Items.map(i=>({id:i.Id,name:i.Name,nr:+(i.ChannelNumber||i.Number||999)})).sort((x,y)=>x.nr-y.nr)})()") or []
         if not merke('Sender vorhanden', len(sender) >= 8, [s['name'] for s in sender]):
             return
-        erster, zweiter = sender[0], sender[2]
+        # ZDF und 3sat: 720p, der Emulator rechnet das Bild ohne Grafikkarte
+        erster, zweiter = (next((s for s in sender if s['name'] == n), None) for n in ('ZDF', '3sat'))
 
         # 1. Einschalten
         spiele(cdp, erster['id'])
@@ -170,6 +172,7 @@ def ablauf():
         merke('Bild läuft', *bewegt('01-hochkant'))
         b = leiste('02-leiste-hochkant')
         merke('Hochkant: Leiste mit rotem Live-Punkt', roter_punkt(b), roter_punkt(b))
+        merke('App noch im Vordergrund', PAKET in sh('dumpsys activity activities | grep -m1 ResumedActivity'))
         sh('settings put system accelerometer_rotation 0')
         sh('settings put system user_rotation 1')
         time.sleep(6)
@@ -224,7 +227,7 @@ def ablauf():
         time.sleep(4)
         xml = oberflaeche()
         m = re.search(r'text="' + re.escape(html.escape(zweiter['name'])) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-        if merke('Programm: dritter Sender in der Liste', m, zweiter['name']):
+        if merke('Programm: 3sat in der Liste', m, zweiter['name']):
             x1, y1, x2, y2 = map(int, m.groups())
             tipp((x1 + x2) / 2, (y1 + y2) / 2)
             merke('Senderwechsel aus dem Programm', warte(lambda: cdp.js(LAEUFT) == zweiter['name'], 40), cdp.js(LAEUFT))
@@ -279,6 +282,7 @@ def ablauf():
             time.sleep(4)
     finally:
         sh('settings put system user_rotation 0')
+        print('Hänger:', [z[:200] for z in adb('logcat', '-d').splitlines() if 'ANR in' in z or 'am_anr' in z][:5])
         if cdp:
             try:
                 print('Abmelden:', cdp.js("(window.ApiClient&&ApiClient.accessToken()?ApiClient.logout():Promise.resolve()).then(function(){return 'ok'},function(){return 'Fehler'})"))
