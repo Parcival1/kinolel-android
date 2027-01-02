@@ -71,4 +71,12 @@
     <string name="kinolel_nl_standard">Standard (%1$s)</string>
     <string name="kinolel_nl_an">an</string>
     <string name="kinolel_nl_aus">aus</string>
+    <string name="kinolel_live">Live</string>
+    <string name="kinolel_live_zurueck">Zurück zum Live-Bild</string>
+    <string name="kinolel_live_programm">Programm</string>
+    <string name="kinolel_live_zu">Schließen</string>
+    <string name="kinolel_live_laedt">Programm wird geladen …</string>
+    <string name="kinolel_live_fehler">Das Programm ist gerade nicht erreichbar.</string>
+    <string name="kinolel_live_ohne">Keine Programmangaben</string>
+    <string name="kinolel_live_auto">Automatisch (%1$dp)</string>
 </resources>

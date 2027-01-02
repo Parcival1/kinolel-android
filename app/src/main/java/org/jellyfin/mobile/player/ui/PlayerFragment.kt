@@ -35,6 +35,7 @@ import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
 import org.jellyfin.mobile.databinding.ExoPlayerControlViewBinding
 import org.jellyfin.mobile.databinding.FragmentPlayerBinding
+import org.jellyfin.mobile.kinolel.LiveLeiste
 import org.jellyfin.mobile.player.PlayerException
 import org.jellyfin.mobile.player.PlayerViewModel
 import org.jellyfin.mobile.player.interaction.PlayOptions
@@ -75,6 +76,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     private val toolbar: Toolbar get() = playerControlsBinding.toolbar
     private val fullscreenSwitcher: ImageButton get() = playerControlsBinding.fullscreenSwitcher
     private var playerMenus: PlayerMenus? = null
+    private var liveLeiste: LiveLeiste? = null
 
     private lateinit var playerFullscreenHelper: PlayerFullscreenHelper
     lateinit var playerLockScreenHelper: PlayerLockScreenHelper
@@ -111,7 +113,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             val isPlaying = viewModel.playerOrNull?.isPlaying == true
             requireActivity().window.keepScreenOn = isPlaying
             if (playerState != Player.STATE_BUFFERING && playerState != Player.STATE_IDLE) viewModel.spurwechsel = false
-            loadingIndicator.isVisible = playerState == Player.STATE_BUFFERING && !viewModel.spurwechsel
+            loadingIndicator.isVisible = (playerState == Player.STATE_BUFFERING || viewModel.senderWechsel) && !viewModel.spurwechsel
         }
         viewModel.decoderType.observe(this) { type ->
             playerMenus?.updatedSelectedDecoder(type)
@@ -132,6 +134,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             // Update title and player menus
             toolbar.title = mediaSource.getName(requireContext())
             playerMenus?.onQueueItemChanged(mediaSource, viewModel.queueManager.hasNext())
+            liveLeiste?.zeige(mediaSource)
         }
 
         // Handle fragment arguments, extract playback options and start playback
@@ -193,6 +196,13 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                 bottom = systemInsets.bottom,
             )
 
+            playerBinding.liveProgramm.updatePadding(
+                left = max(insets.displayCutout?.safeInsetLeft ?: 0, systemInsets.left),
+                top = max(insets.displayCutout?.safeInsetTop ?: 0, systemInsets.top),
+                right = max(insets.displayCutout?.safeInsetRight ?: 0, systemInsets.right),
+                bottom = max(insets.displayCutout?.safeInsetBottom ?: 0, systemInsets.bottom),
+            )
+
             // Update fullscreen switcher icon
             val fullscreenDrawable = when {
                 playerFullscreenHelper.isFullscreen -> R.drawable.ic_fullscreen_exit_white_32dp
@@ -208,6 +218,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
         // Create playback menus
         playerMenus = PlayerMenus(this, playerBinding, playerControlsBinding)
+        liveLeiste = LiveLeiste(this, viewModel, playerBinding, playerControlsBinding)
 
         // Set controller timeout
         suppressControllerAutoHide(false)
@@ -301,6 +312,15 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     fun isLandscape(configuration: Configuration = resources.configuration) =
         configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** KinoLel: Zurück schließt zuerst die Programmübersicht */
+    override fun onInterceptBackPressed(): Boolean {
+        val offen = liveLeiste?.takeIf { it.programmOffen } ?: return false
+        offen.schliesseProgramm()
+        return true
+    }
+
+    fun liveEnde(): Long? = viewModel.liveEnde()
 
     fun onRewind() = viewModel.rewind()
 
@@ -413,6 +433,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         playerView.useController = !isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             playerMenus?.dismissPlaybackInfo()
+            liveLeiste?.schliesseProgramm()
             playerLockScreenHelper.hideUnlockButton()
         }
     }
@@ -441,6 +462,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         _playerBinding = null
         _playerControlsBinding = null
         playerMenus = null
+        liveLeiste = null
     }
 
     override fun onDestroy() {

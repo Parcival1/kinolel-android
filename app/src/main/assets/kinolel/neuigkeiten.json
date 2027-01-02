@@ -1,6 +1,24 @@
 {
   "versionen": [
     {
+      "version": "1.7",
+      "de": [
+        "Live-TV: Die Zeitleiste zeigt jetzt „Live“. Wenn du zurückspulst, siehst du, wie weit du hinter dem Live-Bild bist. Ein Tipp auf „Live“ bringt dich zurück.",
+        "Live-TV: Über „Programm“ oben links wechselst du den Sender, ohne den Player zu verlassen.",
+        "Live-TV: Bei der Qualität steht jetzt die Auflösung, zum Beispiel 720p."
+      ],
+      "hu": [
+        "Élő TV: az idővonalon mostantól az „Élő“ felirat látszik. Ha visszatekersz, látod, mennyivel vagy az élő adás mögött. Az „Élő“ gombbal visszatérsz az élő adáshoz.",
+        "Élő TV: a bal felső „Műsor“ gombbal a lejátszóban is válthatsz csatornát.",
+        "Élő TV: a minőségnél mostantól a felbontás látszik, például 720p."
+      ],
+      "en": [
+        "Live TV: the timeline now shows “Live”. When you rewind, you can see how far behind live you are. Tap “Live” to get back.",
+        "Live TV: use “Guide” at the top left to switch channels without leaving the player.",
+        "Live TV: quality now shows the resolution, for example 720p."
+      ]
+    },
+    {
       "version": "1.6",
       "de": [
         "Beim Aktualisieren siehst du jetzt, wie viel Megabyte schon geladen sind."

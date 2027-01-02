@@ -20,6 +20,8 @@ import androidx.media3.ui.PlayerView
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
 import org.jellyfin.mobile.databinding.FragmentPlayerBinding
+import org.jellyfin.mobile.kinolel.LiveStand
+import org.jellyfin.mobile.kinolel.inKinoLelSprache
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.brightness
 import org.jellyfin.mobile.utils.dip
@@ -231,7 +233,7 @@ class PlayerGestureHelper(
                         val player = playerView.player
                         if (player != null) {
                             seekStartPosition = player.currentPosition
-                            mediaDuration = player.duration.coerceAtLeast(0)
+                            mediaDuration = fragment.liveEnde() ?: player.duration.coerceAtLeast(0)
                         }
                     }
 
@@ -270,7 +272,12 @@ class PlayerGestureHelper(
 
                     // Update position text (current position / duration)
                     val targetPosition = (seekStartPosition + seekTimeAccumulator).coerceIn(0, mediaDuration)
-                    seekPositionText.text = "${formatTime(targetPosition)} / ${formatTime(mediaDuration)}"
+                    seekPositionText.text = when {
+                        // KinoLel: bei Live-TV der Abstand zum Live-Bild
+                        fragment.liveEnde() == null -> "${formatTime(targetPosition)} / ${formatTime(mediaDuration)}"
+                        mediaDuration - targetPosition < LiveStand.ABSTAND_MS -> playerView.context.inKinoLelSprache.getString(R.string.kinolel_live)
+                        else -> LiveStand.abstand(mediaDuration - targetPosition)
+                    }
 
                     // Update progress bar
                     if (mediaDuration > 0) {

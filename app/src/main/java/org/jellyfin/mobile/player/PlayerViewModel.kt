@@ -17,6 +17,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.Clock
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -52,6 +53,7 @@ import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
 import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
 import org.jellyfin.mobile.kinolel.AutoNachladen
+import org.jellyfin.mobile.kinolel.LiveStand
 import org.jellyfin.mobile.kinolel.OfflineAbgleich
 import org.jellyfin.mobile.kinolel.OfflineSitzung
 import org.jellyfin.mobile.kinolel.OfflineSpeicher
@@ -317,6 +319,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     fun load(jellyfinMediaSource: JellyfinMediaSource, exoMediaSource: MediaSource, playWhenReady: Boolean) {
         val player = playerOrNull ?: return
 
+        senderWechsel = false
+        if (jellyfinMediaSource.playSessionId != liveSitzung) {
+            liveSitzung = jellyfinMediaSource.playSessionId
+            live.neu()
+        }
+
         player.setMediaSource(exoMediaSource)
         player.prepare()
 
@@ -336,6 +344,88 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                 player.reportPlaybackStart(jellyfinMediaSource)
             }
         }
+    }
+
+    // KinoLel (Live-TV, Lel 01./02.01.2027): Live-Stelle, Zurückspulen und Senderwechsel, siehe LiveLeiste
+    val live = LiveStand()
+    private var liveSitzung: String? = null
+
+    /** Sender wird gerade gewechselt: Ladekreis zeigen, auch wenn der Player kurz steht */
+    var senderWechsel = false
+        private set
+
+    private val istLive: Boolean get() = mediaSourceOrNull?.istLive == true
+
+    /** Stelle, an der der Player live abspielt (etwas vor dem Ende des Geladenen), sonst null */
+    private fun Player.liveStelle(): Long? = when {
+        currentTimeline.isEmpty || !isCurrentMediaItemLive -> null
+        else -> currentTimeline.getWindow(currentMediaItemIndex, Timeline.Window()).defaultPositionMs.takeIf { it != C.TIME_UNSET }
+    }
+
+    /** Zurück zum Live-Bild */
+    fun zuLive() {
+        val player = playerOrNull ?: return
+        val stelle = player.currentPosition
+        if (!live.istLive(stelle)) {
+            val ziel = player.liveStelle()
+            if (ziel != null && ziel > stelle) player.seekTo(ziel)
+            live.angekommen(player.currentPosition)
+        }
+        player.play()
+    }
+
+    /** Auf der Live-Leiste gewählte Stelle (ms seit dem Einschalten) */
+    fun springeLive(stelle: Long) {
+        val player = playerOrNull ?: return
+        val liveStelle = player.liveStelle() ?: return
+        if (live.istLive(stelle) || stelle >= liveStelle) zuLive() else player.seekTo(stelle.coerceAtLeast(0))
+    }
+
+    private fun spule(offsetMs: Long) {
+        val player = playerOrNull ?: return
+        when {
+            !istLive -> player.seekToOffset(offsetMs)
+            offsetMs > 0 && live.istLive(player.currentPosition) -> Unit // weiter als live geht nicht
+            else -> springeLive(player.currentPosition + offsetMs)
+        }
+    }
+
+    /** Für die Wischgeste: Live-Stelle in ms seit dem Einschalten, null bei Filmen und Serien */
+    fun liveEnde(): Long? = playerOrNull?.currentPosition?.takeIf { istLive }?.let(live::ende)
+
+    fun schalte(itemId: UUID) {
+        viewModelScope.launch {
+            queueManager.schalte(itemId)
+        }
+    }
+
+    /** Bisherigen Sender beim Server beenden; der Player zeigt so lange das letzte Bild. */
+    suspend fun senderSchliessen(quelle: RemoteJellyfinMediaSource) {
+        senderWechsel = true
+        playerOrNull?.stop()
+        try {
+            withContext(Dispatchers.IO) {
+                playStateApi.reportPlaybackStopped(
+                    PlaybackStopInfo(
+                        itemId = quelle.itemId,
+                        positionTicks = 0,
+                        playSessionId = quelle.playSessionId,
+                        liveStreamId = quelle.liveStreamId,
+                        failed = false,
+                    ),
+                )
+            }
+            stopTranscoding(quelle)
+        } catch (e: ApiClientException) {
+            Timber.w(e, "KinoLel Live-TV: Sender schließen")
+        }
+    }
+
+    /** Der gewählte Sender ließ sich nicht öffnen. */
+    fun senderFehlt() {
+        senderWechsel = false
+        _playerState.value = playerOrNull?.playbackState ?: return
+        _error.value = ""
     }
 
     // KinoLel (Downloads): Position heruntergeladener Titel merken, damit offline Gesehenes später beim Server ankommt
@@ -653,15 +743,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun rewind() {
-        playerOrNull?.seekToOffset(displayPreferences.skipBackLength.unaryMinus())
+        spule(displayPreferences.skipBackLength.unaryMinus())
     }
 
     fun fastForward() {
-        playerOrNull?.seekToOffset(displayPreferences.skipForwardLength)
+        spule(displayPreferences.skipForwardLength)
     }
 
     fun seekByOffset(offsetMs: Long) {
-        playerOrNull?.seekToOffset(offsetMs)
+        spule(offsetMs)
     }
 
     private fun getCurrentChapterStartPosition(chapters: List<ChapterInfo>, playbackPosition: Duration): Duration? {
@@ -859,6 +949,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
         super.onPositionDiscontinuity(oldPosition, newPosition, reason)
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) live.gespult()
         playerOrNull?.setWatchedChapterMarkings()
         playerOrNull?.updateSkipMediaSegmentButton()
     }

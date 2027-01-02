@@ -10,6 +10,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.data.dao.DownloadDao
 import org.jellyfin.mobile.downloads.DownloadFileType
@@ -318,6 +320,9 @@ class QueueManager(
         // retry 1 anyway, so no special-casing needed in the startRemotePlayback call.
         if (currentMediaSource.playMethod == PlayMethod.TRANSCODE && playbackRetries > 1) return false
 
+        // KinoLel: Sender frisch öffnen – die alte Stelle gibt es im neuen Stream nicht
+        if (currentMediaSource.istLive) return senderOeffnen(currentMediaSource.itemId, currentMediaSource.maxStreamingBitrate) == null
+
         return startRemotePlayback(
             itemId = currentMediaSource.itemId,
             mediaSourceId = currentMediaSource.id,
@@ -340,6 +345,11 @@ class QueueManager(
         // Bitrate didn't change, ignore
         if (currentMediaSource.maxStreamingBitrate == bitrate) return true
 
+        if (currentMediaSource.istLive) {
+            resetPlaybackFallback()
+            return senderOeffnen(currentMediaSource.itemId, bitrate) == null
+        }
+
         val currentPlayState = viewModel.getStateAndPause() ?: return false
 
         return startRemotePlayback(
@@ -351,6 +361,27 @@ class QueueManager(
             subtitleStreamIndex = currentMediaSource.selectedSubtitleStreamIndex,
             playWhenReady = currentPlayState.playWhenReady,
         ) == null
+    }
+
+    private val senderSperre = Mutex()
+
+    /** KinoLel: anderen Sender einschalten */
+    suspend fun schalte(itemId: UUID): PlayerException? {
+        val bisher = getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return PlayerException.InvalidPlayOptions()
+        resetPlaybackFallback()
+        return senderOeffnen(itemId, bisher.maxStreamingBitrate)
+    }
+
+    /**
+     * KinoLel: Sender öffnen (Senderwechsel, andere Auflösung, neuer Versuch), immer an der Live-Stelle.
+     * Der bisherige Stream wird vorher beim Server beendet; nacheinander, damit keiner offen bleibt.
+     */
+    private suspend fun senderOeffnen(itemId: UUID, maxStreamingBitrate: Int?): PlayerException? = senderSperre.withLock {
+        (getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource)?.let { viewModel.senderSchliessen(it) }
+        currentQueue = listOf(itemId)
+        currentQueueIndex = 0
+        startRemotePlayback(itemId = itemId, mediaSourceId = null, maxStreamingBitrate = maxStreamingBitrate)
+            .also { fehler -> if (fehler != null) viewModel.senderFehlt() }
     }
 
     fun hasPrevious(): Boolean = currentQueue.isNotEmpty() && currentQueueIndex > 0

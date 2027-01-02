@@ -161,4 +161,62 @@
             android:textSize="18sp"
             tools:visibility="visible"/>
     </FrameLayout>
+
+    <!-- KinoLel: Live-TV – Sender mit laufender und nächster Sendung, antippen wechselt den Sender (LiveLeiste.kt) -->
+    <LinearLayout
+        android:id="@+id/live_programm"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#ED070A12"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/live_programm_titel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="@font/inter_semibold"
+                android:textColor="@color/kinolel_text"
+                android:textSize="20sp"
+                tools:text="Programm" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/live_programm_zu"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/ripple_background_circular"
+                android:src="@drawable/ic_close_white_24dp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/live_programm_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/inter_regular"
+            android:padding="16dp"
+            android:textColor="@color/kinolel_text_hell"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <ListView
+            android:id="@+id/live_programm_liste"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp" />
+    </LinearLayout>
 </FrameLayout>

@@ -29,6 +29,13 @@ sealed class JellyfinMediaSource(
     var startTime: Duration = playbackDetails?.startTime ?: Duration.ZERO
     val runTime: Duration = sourceInfo.runTimeTicks?.ticks ?: Duration.ZERO
 
+    /** KinoLel: Fernsehsender (Live-TV), siehe LiveLeiste */
+    val istLive: Boolean
+        get() = when (item) {
+            null -> sourceInfo.isInfiniteStream
+            else -> item.type == BaseItemKind.TV_CHANNEL || item.type == BaseItemKind.LIVE_TV_CHANNEL
+        }
+
     val mediaStreams: List<MediaStream> = sourceInfo.mediaStreams.orEmpty()
     val audioStreams: List<MediaStream>
     val subtitleStreams: List<MediaStream>
@@ -171,7 +178,7 @@ sealed class JellyfinMediaSource(
                 }
 
                 val extraInfo = when (it.type) {
-                    BaseItemKind.TV_CHANNEL if !it.channelNumber.isNullOrEmpty() -> it.channelNumber
+                    // KinoLel (Lel 01.01.2027): nur der Sendername, ohne Kanalnummer
                     BaseItemKind.EPISODE if it.parentIndexNumber == 0 -> context.getString(R.string.special_episode)
                     in arrayOf(BaseItemKind.EPISODE, BaseItemKind.RECORDING) if it.indexNumber != null && it.parentIndexNumber != null ->
                         "S${it.parentIndexNumber}:E${it.indexNumber}${it.indexNumberEnd?.let { n -> "-$n" } ?: ""}"

@@ -20,6 +20,8 @@ import androidx.media3.ui.TimeBar
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.databinding.ExoPlayerControlViewBinding
 import org.jellyfin.mobile.databinding.FragmentPlayerBinding
+import org.jellyfin.mobile.kinolel.LiveStufe
+import org.jellyfin.mobile.kinolel.inKinoLelSprache
 import org.jellyfin.mobile.player.qualityoptions.QualityOptionsProvider
 import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
@@ -193,7 +195,8 @@ class PlayerMenus(
         when (mediaSource) {
             is LocalJellyfinMediaSource -> qualityButton.isVisible = false
             is RemoteJellyfinMediaSource -> if (height != null && width != null) {
-                buildQualityMenu(qualityMenu.menu, mediaSource.maxStreamingBitrate, width, height)
+                if (mediaSource.istLive) buildLiveQualityMenu(qualityMenu.menu, mediaSource.maxStreamingBitrate, height)
+                else buildQualityMenu(qualityMenu.menu, mediaSource.maxStreamingBitrate, width, height)
             }
         }
 
@@ -399,6 +402,18 @@ class PlayerMenus(
         menu.setGroupCheckable(QUALITY_MENU_GROUP, true, true)
 
         val selection = maxStreamingBitrate?.let(menu::findItem) ?: menu[menu.size - 1] // Last element is "auto"
+        selection.isChecked = true
+    }
+
+    /** KinoLel (Lel 01.01.2027): bei Live-TV die Auflösung statt der Datenrate */
+    private fun buildLiveQualityMenu(menu: Menu, maxStreamingBitrate: Int?, videoHeight: Int) {
+        menu.clear()
+        LiveStufe.bis(videoHeight).forEach { stufe ->
+            menu.add(QUALITY_MENU_GROUP, stufe.datenrate, Menu.NONE, "${stufe.hoehe}p")
+        }
+        menu.add(QUALITY_MENU_GROUP, 0, Menu.NONE, context.inKinoLelSprache.getString(R.string.kinolel_live_auto, videoHeight))
+        menu.setGroupCheckable(QUALITY_MENU_GROUP, true, true)
+        val selection = maxStreamingBitrate?.let(menu::findItem) ?: menu[menu.size - 1]
         selection.isChecked = true
     }
 

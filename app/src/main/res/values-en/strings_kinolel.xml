@@ -71,4 +71,12 @@
     <string name="kinolel_nl_standard">Default (%1$s)</string>
     <string name="kinolel_nl_an">on</string>
     <string name="kinolel_nl_aus">off</string>
+    <string name="kinolel_live">Live</string>
+    <string name="kinolel_live_zurueck">Back to live</string>
+    <string name="kinolel_live_programm">Guide</string>
+    <string name="kinolel_live_zu">Close</string>
+    <string name="kinolel_live_laedt">Loading guide …</string>
+    <string name="kinolel_live_fehler">The guide is not available right now.</string>
+    <string name="kinolel_live_ohne">No programme information</string>
+    <string name="kinolel_live_auto">Automatic (%1$dp)</string>
 </resources>
