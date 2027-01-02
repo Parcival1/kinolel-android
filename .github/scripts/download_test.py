@@ -274,7 +274,7 @@ def vorschau_beim_ziehen(name):
     breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
     m = None
     for _ in range(5):
-        sh('uiautomator dump /sdcard/kl-leiste.xml')
+        sh('timeout 30 uiautomator dump /sdcard/kl-leiste.xml')
         m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/kl-leiste.xml'))
         if m:
             break

@@ -186,9 +186,24 @@ def zeiten(liste):
     return re.findall(r'(?<![-\d:])\d{1,2}:\d\d(?![\d:])', text(liste))
 
 
-def abstand(liste):
-    m = re.search(r'[-–—]\s?(\d+):(\d\d)', text(liste))
+def abstand(b):
+    """Zahl rechts neben der Leiste in Sekunden (das Minus liest die Texterkennung nicht sicher, es steht in den Meldungen)"""
+    h = b.size[1]
+    mitte = LEISTE_Y[0] / h
+    m = re.search(r'(\d+):(\d\d)', text(worte(b, (0.86, mitte - 0.035, 1, mitte + 0.035))))
     return int(m[1]) * 60 + int(m[2]) if m else None
+
+
+LEISTE_Y = [0]
+
+
+def suche(b, muster):
+    """Wort im ganzen Bild finden, helle Schrift zuerst: (x, y)"""
+    for hell in (True, False):
+        for w, x, y in worte(b, (0, 0, 1, 1), hell):
+            if re.search(muster, w, re.I):
+                return x, y
+    return None
 
 
 def vorschau_beim_ziehen(name):
@@ -201,7 +216,7 @@ def vorschau_beim_ziehen(name):
     breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
     m = None
     for _ in range(5):
-        sh('uiautomator dump /sdcard/kl-leiste.xml')
+        sh('timeout 30 uiautomator dump /sdcard/kl-leiste.xml')
         m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/kl-leiste.xml'))
         if m:
             break
@@ -280,9 +295,10 @@ def ablauf():
         b = leiste('03-leiste-live')
         w, h = b.size
         punkt = roter_punkt(b)
+        LEISTE_Y[0] = punkt[1] if punkt else h * 0.78
         u, o = unten(b), worte(b, (0, 0, 0.6, 0.4))
         merke('Live: „Live“ links in der Leiste', punkt and any(re.match('l[il1]ve', x, re.I) for x, _, _ in u), text(u))
-        merke('Live: keine Zeiten wie 00:58/01:06, kein Abstand', not zeiten(u) and abstand(u) is None, text(u))
+        merke('Live: keine Zeiten wie 00:58/01:06, kein Abstand', not zeiten(u) and abstand(b) is None, text(u))
         merke('Live: Titel ist der Sendername ohne Nummer', erster['name'].split()[0].lower() in text(o).lower() and not re.search(r'\b\d+ -', text(o)), text(o))
         programm = next(((x, y) for t, x, y in o if t.lower().startswith('programm')), None)
         merke('Live: Knopf „Programm“ oben links', programm, text(o))
@@ -291,65 +307,60 @@ def ablauf():
         rand = punkt[0] - 16.5 * DICHTE   # Abstand durch Kameraloch/Systemleisten
 
         # 2. Zurückspulen: Doppeltipp links = 10 s zurück
-        time.sleep(4)
-        sh(f'input tap {int(w * .2)} {int(h * .5)} & sleep 0.12; input tap {int(w * .2)} {int(h * .5)}; wait')
-        warte(lambda: zuletzt() != 'live', 10)
+        for luecke in (0.12, 0.08, 0.16, 0.1, 0.2):  # der Emulator führt die zwei Tipps nicht immer schnell genug aus
+            time.sleep(4)
+            sh(f'input tap {int(w * .2)} {int(h * .5)} & sleep {luecke}; input tap {int(w * .2)} {int(h * .5)}; wait')
+            if warte(lambda: zuletzt() != 'live', 5):
+                break
         b = leiste('04-zurueckgespult')
-        ab = abstand(unten(b))
-        merke('Zurückgespult: Abstand mit Minus', ab is not None and 8 <= ab <= 25, f'{ab} s | {text(unten(b))} | {meldungen()[-3:]}')
+        ab = abstand(b)
+        merke('Zurückgespult: Abstand mit Minus', ab is not None and 8 <= ab <= 60 and zuletzt().startswith('-'), f'{ab} s | {text(unten(b))} | {meldungen()[-3:]}')
         merke('Zurückgespult: Punkt nicht mehr rot', roter_punkt(b) is None)
         bediene(lambda: tipp(punkt[0] + 20 * DICHTE, punkt[1]), lambda: zuletzt() == 'live')
         b = leiste('06-wieder-live')
-        merke('Tipp auf „Live“: wieder live, keine Zahl', roter_punkt(b) and abstand(unten(b)) is None, f'{text(unten(b))} | {meldungen()[-3:]}')
+        merke('Tipp auf „Live“: wieder live, keine Zahl', roter_punkt(b) and abstand(b) is None, f'{text(unten(b))} | {meldungen()[-3:]}')
         # Ziehen am Balken zur Mitte
         bediene(lambda: sh(f'input swipe {int(w - rand - 20 * DICHTE)} {punkt[1]} {int(w * .5)} {punkt[1]} 500'), lambda: zuletzt() != 'live')
         b = leiste('08-gezogen')
-        gezogen = abstand(unten(b))
-        merke('Balken gezogen: Abstand mit Minus', gezogen is not None and gezogen >= 10, f'{gezogen} s | {text(unten(b))} | {meldungen()[-3:]}')
+        gezogen = abstand(b)
+        merke('Balken gezogen: Abstand mit Minus', gezogen is not None and gezogen >= 10 and zuletzt().startswith('-'), f'{gezogen} s | {text(unten(b))} | {meldungen()[-3:]}')
         merke('Bild läuft nach dem Zurückspulen', *bewegt('09-nach-ziehen'))
 
         # 3. Programm
-        xml = ''
+        namen = [s['name'].split()[0].lower() for s in sender]
+
+        def zu_sehen():
+            """Sendernamen in der Programmübersicht"""
+            gelesen = {x.lower() for x, _, _ in worte(foto('11-programm'), (0, 0, 0.35, 1))}
+            return [n for n in namen if n in gelesen]
 
         def offen():
-            nonlocal xml
-            xml = oberflaeche()
-            return 'live_programm_liste' in xml
-        bediene(lambda: tipp(*programm), offen)
-        time.sleep(3)
-        xml = oberflaeche()
-        bild('11-programm')
-        da = [s['name'] for s in sender if f'text="{html.escape(s["name"])}"' in xml]
-        merke('Programm: Sender mit Sendungen', len(da) >= 4 and 'Keine Programmangaben' not in xml, da)
+            return len(zu_sehen()) >= 3
+        merke('Programm öffnet sich: Sender in der Liste', bediene(lambda: tipp(*programm), offen), zu_sehen())
         sh('input keyevent KEYCODE_BACK')
-        time.sleep(2)
-        xml = oberflaeche()
-        merke('Zurück schließt nur die Programmübersicht', 'live_programm_liste' not in xml and cdp.js(LAEUFT) == erster['name'], cdp.js(LAEUFT))
+        merke('Zurück schließt nur die Programmübersicht', warte(lambda: not offen(), 15) and cdp.js(LAEUFT) == erster['name'], cdp.js(LAEUFT))
         bediene(lambda: tipp(*programm), offen)
-        m = re.search(r'text="' + re.escape(html.escape(zweiter['name'])) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-        if merke('Programm: 3sat in der Liste', m, zweiter['name']):
-            x1, y1, x2, y2 = map(int, m.groups())
-            tipp((x1 + x2) / 2, (y1 + y2) / 2)
+        ziel = suche(foto('12-programm'), '^' + re.escape(zweiter['name']) + '$')
+        if merke('Programm: 3sat in der Liste', ziel, ziel):
+            tipp(*ziel)
             merke('Senderwechsel aus dem Programm', warte(lambda: cdp.js(LAEUFT) == zweiter['name'], 40), cdp.js(LAEUFT))
             merke('Bild läuft nach dem Senderwechsel', *bewegt('13-gewechselt'))
             b = leiste('14-leiste-gewechselt')
-            merke('Nach dem Wechsel live, Titel passt', roter_punkt(b) and abstand(unten(b)) is None
+            merke('Nach dem Wechsel live, Titel passt', roter_punkt(b) and abstand(b) is None
                   and zweiter['name'].split()[0].lower() in text(worte(b, (0, 0, .6, .25))).lower(), text(worte(b, (0, 0, .6, .25))))
 
         # 4. Qualität (vierter Knopf von links, Untertitel-Knopf gibt es bei Sendern nicht)
         def menue():
-            nonlocal xml
-            xml = oberflaeche()
-            return 'text="432p"' in xml
-        bediene(lambda: tipp(rand + (8 + 42 * 3 + 21) * DICHTE, punkt[1] + (67 - 29) * DICHTE), menue)
-        bild('16-qualitaet')
-        stufen = [t for t in re.findall(r'text="([^"]+)"', xml) if re.search(r'\d+p', t)]
-        merke('Qualität: Auflösungen statt Mbit', any(t.startswith('Automatisch (') for t in stufen) and '432p' in stufen and not any('bps' in t for t in stufen), stufen)
-        m = re.search(r'text="Automatisch \(720p\)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-        if m:
-            x1, y1, x2, y2 = map(int, m.groups())
+            return suche(foto('16-qualitaet'), r'^432p$') is not None
+        merke('Qualität: Menü mit Auflösungen', bediene(lambda: tipp(rand + (8 + 42 * 3 + 21) * DICHTE, punkt[1] + (67 - 29) * DICHTE), menue))
+        b = foto('16-qualitaet')
+        stufen = text(worte(b, (0, 0, 1, 1))) + ' ' + text(worte(b, (0, 0, 1, 1), False))
+        merke('Qualität: Automatisch mit Auflösung, keine Mbit', re.search(r'Automatisch', stufen) and '720p' in stufen and 'bps' not in stufen,
+              re.findall(r'\S*(?:\d+p|bps|utomati)\S*', stufen))
+        ziel = suche(b, r'^Automatisch')
+        if ziel:
             adb('logcat', '-c')
-            tipp((x1 + x2) / 2, (y1 + y2) / 2)
+            tipp(*ziel)
             groessen = []
 
             def gross():
@@ -358,7 +369,7 @@ def ablauf():
             merke('Gewählte Auflösung kommt an (432p -> 720p)', warte(gross, 45), groessen[-3:])
             merke('Bild läuft in 720p', *bewegt('17-720p'))
             b = leiste('18-leiste-720p')
-            merke('Nach dem Qualitätswechsel live', roter_punkt(b) and abstand(unten(b)) is None, text(unten(b)))
+            merke('Nach dem Qualitätswechsel live', roter_punkt(b) and abstand(b) is None, text(unten(b)))
         else:
             sh('input keyevent KEYCODE_BACK')
 

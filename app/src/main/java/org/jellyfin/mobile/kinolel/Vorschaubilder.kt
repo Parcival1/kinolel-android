@@ -132,8 +132,9 @@ object Vorschaubilder : KoinComponent {
             val teil = File.createTempFile("tafel", ".teil", tafeln.ordner)
             try {
                 val da = get<OkHttpClient>().newCall(anfrage).execute().use { antwort ->
-                    if (antwort.isSuccessful) teil.outputStream().use { antwort.body.byteStream().copyTo(it) }
-                    antwort.isSuccessful
+                    val inhalt = antwort.body?.takeIf { antwort.isSuccessful }
+                    if (inhalt != null) teil.outputStream().use { inhalt.byteStream().copyTo(it) }
+                    inhalt != null
                 }
                 da && teil.renameTo(ziel)
             } finally {
