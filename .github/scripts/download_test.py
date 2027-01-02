@@ -564,19 +564,32 @@ def main():
 
     # 5. Aufräumen: Downloads per Papierkorb löschen, Serverstand zurücksetzen, abmelden
     if cdp:
+        # Die Startseite hinter der Liste bewegt sich dauernd, dann lässt sich die Oberfläche nicht auslesen (bis 02.01.2027 galt
+        # das hier fälschlich als „gelöscht“) -> ruhige Seite dahinter, und gezählt werden die Dateien auf dem Gerät
+        cdp.js("location.hash='#/mypreferencesmenu';true")
+        time.sleep(5)
         cdp.js("NativeInterface.openDownloadManager();true")
         time.sleep(3)
-        for _ in range(2):
-            eimer = finde(r'Download löschen', None, 10)
-            if not eimer:
-                break
+        kennungen = [str(uuid.UUID(t['id'])) for t, ok in ((a, ok_a), (b, ok_b)) if ok]
+        liegt = lambda: [k for k in kennungen if k in sh(f'ls /sdcard/Android/data/{PAKET}/files/Downloads')]
+        vorher, ende = liegt(), time.time() + 180
+        bild('59-vor-dem-loeschen')
+        while time.time() < ende and liegt():
+            eimer = finde(r'Download löschen', None, 15)
+            if not eimer:   # Filme sind weg, Folgen liegen im Reiter „Serien“
+                reiter = finde(r'^Serien', None, 15)
+                if reiter:
+                    tippe(reiter)
+                continue
             tippe(eimer)
-            ja = finde(r'^ja$|^yes$', None, 10)   # Compose-Knopf, keine Button-Klasse
+            ja = finde(r'^ja$|^yes$', None, 15)   # Compose-Knopf, keine Button-Klasse
             if ja:
                 tippe(ja)
-            time.sleep(2)
+            time.sleep(3)
         bild('60-geloescht')
-        schritt('Downloads gelöscht (Papierkorb)', not finde(r'Bugged|DuckTales', None, 3))
+        nachher = liegt()
+        schritt('Downloads gelöscht (Papierkorb), samt Dateien und Vorschaubildern', len(vorher) == len(kennungen) and not nachher,
+                vorher=len(vorher), nachher=len(nachher))
         sh('input keyevent KEYCODE_BACK')
         for t in (a, b):
             ud = t.get('ud') or {}

@@ -338,9 +338,12 @@ def ablauf():
         rand = punkt[0] - 16.5 * DICHTE   # Abstand durch Kameraloch/Systemleisten
 
         # 2. Zurückspulen: Doppeltipp links = 10 s zurück
-        for luecke in (0.12, 0.08, 0.16, 0.1, 0.2):  # der Emulator führt die zwei Tipps nicht immer schnell genug aus
+        # Der Emulator führt zwei Tipps nicht immer innerhalb von 300 ms aus (am 02.01.2027 fünf Versuche hintereinander nicht)
+        # -> mehr Versuche, abwechselnd überlappend und direkt nacheinander
+        t = f'input tap {int(w * .2)} {int(h * .5)}'
+        for art in ('0.12', 'nach', '0.08', 'nach', '0.16', 'nach', '0.1', 'nach', '0.2', 'nach'):
             time.sleep(4)
-            sh(f'input tap {int(w * .2)} {int(h * .5)} & sleep {luecke}; input tap {int(w * .2)} {int(h * .5)}; wait')
+            sh(f'{t}; {t}' if art == 'nach' else f'{t} & sleep {art}; {t}; wait')
             if warte(lambda: zuletzt() != 'live', 5):
                 break
         b = leiste('04-zurueckgespult')
