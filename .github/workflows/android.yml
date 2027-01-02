@@ -372,9 +372,10 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7
-          # 31.12.2026: Der festgehaltene Emulator 37.2.12.0 fror in 4 von 6 Läufen ein (adb antwortet nicht mehr);
-          # der TV-Test läuft mit aktuellem Emulator und diesen Optionen durchgehend stabil
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          cores: 4
+          ram-size: 4096M
+          # Einstellungen wie beim Live-TV-Test
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             adb install -r apk/*.apk

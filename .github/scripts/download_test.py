@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 
 import websocket
@@ -297,12 +298,13 @@ def vorschau_beim_ziehen(name):
         return False, 'Leiste nicht gefunden'
     x1, y1, x2, y2 = map(int, m.groups())
     y = (y1 + y2) // 2
-    sh(f'input motionevent DOWN {x1 + (x2 - x1) // 5} {y}')
-    for n, anteil in enumerate((0.3, 0.45, 0.6, 0.75)):
+    # Vorn loslassen: Kurze Testfilme wären sonst gleich zu Ende, und das nächste „Zurück“ schlösse statt des Players die App
+    sh(f'input motionevent DOWN {x1 + (x2 - x1) * 4 // 5} {y}')
+    for n, anteil in enumerate((0.75, 0.6, 0.4, 0.2)):
         sh(f'input motionevent MOVE {int(x1 + (x2 - x1) * anteil)} {y}')
         time.sleep(2)
         bild(f'{name}-{n}')
-    sh(f'input motionevent UP {int(x1 + (x2 - x1) * 0.75)} {y}')
+    sh(f'input motionevent UP {int(x1 + (x2 - x1) * 0.2)} {y}')
     time.sleep(1)
     sh('cmd media_session dispatch play')
     neu = gezeigt()[vorher:]
@@ -395,6 +397,13 @@ def main():
     # Hänger-Meldungen anderer Apps (Pixel Launcher im Emulator) nicht anzeigen, sie schlucken sonst Tippen und Zurück
     sh('settings put global hide_error_dialogs 1')
 
+    # Emulator entlasten wie im Live-TV-Test: kleinerer Bildschirm (in voller Größe rund 1 s je Bild), Startbildschirm aus
+    sh('pm disable-user --user 0 com.google.android.apps.nexuslauncher')
+    sh('settings put secure immersive_mode_confirmations confirmed')
+    time.sleep(10)
+    sh('wm size 720x1600')
+    sh('wm density 280')
+
     # 1. Start + Anmeldung
     app_starten(neu=True)
     cdp = cdp_verbinden()
@@ -470,6 +479,24 @@ def main():
     sh('input keyevent KEYCODE_BACK')
     if not (ok_a or ok_b):
         return 1
+
+    # 2c. Wie ein Download aus einer älteren App-Version: ohne Vorschaubilder. Die App holt sie beim nächsten Start nach
+    # (Lel 02.01.2027: die Titel auf dem Tablet waren schon vor dem Update geladen)
+    if ok_a:
+        ordner = f"/sdcard/Android/data/{PAKET}/files/Downloads/{uuid.UUID(a['id'])}/vorschau"
+        adb('root')
+        adb('wait-for-device')
+        vorher = sh(f'ls {ordner}').split()
+        schritt('Vorschaubilder liegen nach dem Herunterladen beim Film', 'fertig' in vorher, dateien=vorher)
+        sh(f'am force-stop {PAKET}')
+        sh(f'rm -r {ordner}')
+        weg = 'fertig' not in sh(f'ls {ordner}')
+        app_starten()
+        ende = time.time() + 120
+        while time.time() < ende and 'fertig' not in sh(f'ls {ordner}').split():
+            time.sleep(4)
+        nachher = sh(f'ls {ordner}').split()
+        schritt('Vorschaubilder für ältere Downloads nachgeholt', weg and 'fertig' in nachher, dateien=nachher)
 
     # 3. Flugmodus, App neu starten
     sh('cmd connectivity airplane-mode enable')
@@ -561,9 +588,20 @@ def main():
     return 0
 
 
+# Systemprotokoll laufend mitschreiben: Liegt die App im Hintergrund, friert Android sie ein, und adb antwortet am Ende nicht mehr
+MITSCHNITT = '/tmp/kl-mitschnitt.txt'
+mitschnitt = subprocess.Popen('while true; do adb logcat -v time -T 1; sleep 1; done', shell=True, start_new_session=True,
+                             stdout=open(MITSCHNITT, 'w'), stderr=subprocess.DEVNULL)
 try:
     code = main()
 finally:
+    os.killpg(mitschnitt.pid, 9)
+    with open(MITSCHNITT, encoding='utf-8', errors='replace') as f:
+        ende_ = ''.join(f.readlines()[-1500:])
+    ende_ = re.sub(r'(api_key|ApiKey|Token|access_?token)(["\']?\s*[=:]\s*["\']?)[A-Za-z0-9._-]{12,}', r'\1\2***', ende_, flags=re.I)
+    ende_ = '\n'.join('(Anmeldedaten ausgelassen)' if 'credentials' in z.lower() else z for z in ende_.splitlines())
+    with open(os.path.join(AUS, 'mitschnitt-ende.txt'), 'w', encoding='utf-8') as f:
+        f.write(ende_)
     with open(os.path.join(AUS, 'ergebnis.json'), 'w', encoding='utf-8') as f:
         json.dump(ergebnis, f, ensure_ascii=False, indent=1)
     with open(os.path.join(AUS, 'logcat.txt'), 'w', encoding='utf-8') as f:

@@ -256,12 +256,13 @@ def vorschau_beim_ziehen(name):
         return False, 'Leiste nicht gefunden'
     x1, y1, x2, y2 = map(int, m.groups())
     y = (y1 + y2) // 2
-    sh(f'input motionevent DOWN {x1 + (x2 - x1) // 5} {y}')
-    for n, anteil in enumerate((0.3, 0.45, 0.6, 0.75)):
+    # Vorn loslassen: Kurze Testfilme wären sonst gleich zu Ende, und das nächste „Zurück“ schlösse statt des Players die App
+    sh(f'input motionevent DOWN {x1 + (x2 - x1) * 4 // 5} {y}')
+    for n, anteil in enumerate((0.75, 0.6, 0.4, 0.2)):
         sh(f'input motionevent MOVE {int(x1 + (x2 - x1) * anteil)} {y}')
         time.sleep(2)
         bild(f'{name}-{n}')
-    sh(f'input motionevent UP {int(x1 + (x2 - x1) * 0.75)} {y}')
+    sh(f'input motionevent UP {int(x1 + (x2 - x1) * 0.2)} {y}')
     time.sleep(1)
     sh('cmd media_session dispatch play')
     neu = gezeigt()[vorher:]
@@ -419,7 +420,7 @@ def ablauf():
             time.sleep(6)
             da, meldung = vorschau_beim_ziehen('21-vorschau')
             merke('Film: Vorschaubild beim Ziehen der Zeitleiste', da, meldung)
-            b = Image.open(os.path.join(AUS, '21-vorschau-2.png')).convert('RGB') if da else foto('20-film')
+            b = Image.open(os.path.join(AUS, '21-vorschau-1.png')).convert('RGB') if da else foto('20-film')
             u = unten(b)
             merke('Film: normale Leiste mit Zeiten, ohne „Live“', len(zeiten(u)) >= 2 and not roter_punkt(b) and 'programm' not in text(worte(b, (0, 0, .6, .4))).lower(), text(u))
             time.sleep(6)
