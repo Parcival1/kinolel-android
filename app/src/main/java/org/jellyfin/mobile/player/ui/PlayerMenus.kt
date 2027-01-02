@@ -15,6 +15,7 @@ import androidx.core.view.get
 import androidx.core.view.isVisible
 import androidx.core.view.size
 import androidx.core.view.updateLayoutParams
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import org.jellyfin.mobile.R
@@ -82,6 +83,7 @@ class PlayerMenus(
         seekBarContainer,
         trickplayChapterName,
         trickplayTime,
+        fragment.viewLifecycleOwner.lifecycleScope,
     )
 
     private val playerMenuHelper: PlayerMenuHelper = PlayerMenuHelper(

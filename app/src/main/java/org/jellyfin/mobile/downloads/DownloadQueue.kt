@@ -16,6 +16,7 @@ import org.jellyfin.mobile.kinolel.DownloadQualitaet
 import org.jellyfin.mobile.kinolel.OfflineHelfer
 import org.jellyfin.mobile.kinolel.OfflineSpeicher
 import org.jellyfin.mobile.kinolel.SerienCover
+import org.jellyfin.mobile.kinolel.Vorschaubilder
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.model.api.ImageFormat
@@ -115,6 +116,9 @@ class DownloadQueue(
 
             notificationProgressCallback.onEnd()
             downloadDao.update(download.copy(status = DownloadStatus.DOWNLOADED))
+
+            // Vorschaubilder für die Zeitleiste, damit sie auch ohne Internet da sind (Fehler zählt nicht)
+            Vorschaubilder.sichern(api, download, queuedFiles.map { it.file })
         } catch (e: CancellationException) {
             // The download could've been canceled by the app, in which case we need to refresh it before making changes
             val aktuell = downloadDao.getDownload(download.id)

@@ -46,6 +46,7 @@ import org.jellyfin.mobile.webapp.RemotePlayerService
 import org.jellyfin.mobile.webapp.WebViewFragment
 import org.jellyfin.mobile.kinolel.AutoNachladen
 import org.jellyfin.mobile.kinolel.OfflineAbgleich
+import org.jellyfin.mobile.kinolel.Vorschaubilder
 import org.koin.android.ext.android.get
 import org.koin.android.ext.android.inject
 import org.koin.androidx.fragment.android.setupKoinFragmentFactory
@@ -228,6 +229,7 @@ class MainActivity : AppCompatActivity() {
                         kotlinx.coroutines.delay(NACHMELDEN_NACH_MS)
                         if (!OfflineAbgleich.ausfuehren(applicationContext)) OfflineAbgleich.einplanen(applicationContext)
                         AutoNachladen.einplanen(applicationContext)
+                        Vorschaubilder.einplanen(applicationContext)
                     }
                     if (currentFragment !is WebViewFragment || currentFragment.server != state.server) {
                         replaceFragment<WebViewFragment>(

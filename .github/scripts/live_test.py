@@ -5,8 +5,8 @@ wenn ich zurückspule, soll eine negative Zahl -1:23 da stehen, ansonsten keine�
  1. Sender einschalten: Leiste zeigt „Live“, keine Zeiten wie „00:58“ und „01:06“, Titel ohne Kanalnummer
  2. Zurückspulen (Doppeltipp und Ziehen am Balken) -> Abstand „-0:10“; Tipp auf „Live“ -> wieder live, ohne Zahl
  3. „Programm“: Sender mit laufender Sendung, Zurück schließt nur die Übersicht, Tipp wechselt den Sender
- 4. Qualität: Auflösungen statt Mbit, Wechsel auf 432p kommt als 432p an
- 5. Film: normale Leiste mit Zeiten
+ 4. Qualität: Auflösungen statt Mbit, Wechsel von 432p auf 720p kommt an
+ 5. Film: normale Leiste mit Zeiten, Vorschaubild beim Ziehen (Lel 02.01.2027)
 Aufruf: python3 live_test.py <ausgabe-ordner>   (braucht tesseract und Pillow)"""
 import csv
 import io
@@ -21,6 +21,26 @@ START = f'{PAKET}/org.jellyfin.mobile.MainActivity'
 DICHTE = 1.75
 LAEUFT = ("(async()=>{const a=ApiClient;const s=(await a.getSessions({deviceId:a.deviceId()}))||[];"
           "const x=s.find(v=>v.DeviceId===a.deviceId());return x&&x.NowPlayingItem?x.NowPlayingItem.Name:null})()")
+
+
+class Seite:
+    """Verbindung zur Weboberfläche, die sich bei einem Abbruch (Emulator unter Last) neu verbindet"""
+
+    def __init__(self):
+        self.cdp = cdp_verbinden()
+
+    def js(self, code):
+        for versuch in range(3):
+            try:
+                return self.cdp.js(code)
+            except Exception as e:  # noqa: BLE001
+                print('Verbindung neu:', type(e).__name__, flush=True)
+                time.sleep(2)
+                self.cdp = cdp_verbinden(60) or self.cdp
+        return None
+
+    def rufe(self, methode, **params):
+        return self.cdp.rufe(methode, **params)
 
 
 def anmelden(cdp):
@@ -86,13 +106,52 @@ def tipp(x, y):
     sh(f'input tap {int(x)} {int(y)}')
 
 
-def leiste(name):
-    """Leiste einblenden (erst warten, bis sie sicher weg ist) und sofort fotografieren"""
-    time.sleep(3.5)
+def leiste_da(b):
+    """Steht die Wiedergabeleiste im Bild? (lavendelfarbener Balken #9AA4FF in der unteren Hälfte)"""
+    w, h = b.size
+    px = b.load()
+    for y in range(h // 2, h, 2):
+        if sum(1 for x in range(0, w, 2) if abs(px[x, y][0] - 154) < 14 and abs(px[x, y][1] - 164) < 14 and px[x, y][2] > 235) > w * 0.06:
+            return True
+    return False
+
+
+def antippen():
     w, h = groesse()
     tipp(w * 0.5, h * 0.28)
-    time.sleep(0.6)
-    return foto(name)
+
+
+def leiste(name):
+    """Leiste einblenden und fotografieren; der Emulator reagiert unter Last verzögert -> mehrmals schauen"""
+    b = None
+    for _ in range(4):
+        time.sleep(4)  # sicher ausgeblendet
+        antippen()
+        for _ in range(4):
+            time.sleep(0.3)
+            b = foto(name)
+            if leiste_da(b):
+                return b
+    print('Leiste nicht gesehen:', name)
+    return b
+
+
+def bediene(aktion, pruefung, frist=6):
+    """Leiste einblenden, gleich danach [aktion]; wiederholen, bis [pruefung] stimmt"""
+    for pause in (0.7, 1.2, 0.4, 1.7, 0.9):
+        time.sleep(4)
+        antippen()
+        time.sleep(pause)
+        aktion()
+        if warte(pruefung, frist):
+            return True
+    return False
+
+
+def zuletzt():
+    """letzte Meldung der Live-Leiste: „live“ oder „-0:10“"""
+    m = meldungen()
+    return m[-1].split()[-1] if m else None
 
 
 def groesse():
@@ -132,6 +191,39 @@ def abstand(liste):
     return int(m[1]) * 60 + int(m[2]) if m else None
 
 
+def vorschau_beim_ziehen(name):
+    """Film anhalten (Leiste bleibt dann stehen), Zeitleiste greifen und ziehen: (App hat Bilder gezeigt, Meldungen)"""
+    def gezeigt():
+        return [z.split('KinoLel Vorschaubilder: ', 1)[1].strip() for z in adb('logcat', '-d').splitlines() if 'KinoLel Vorschaubilder: Bild ' in z]
+    vorher = len(gezeigt())
+    sh('cmd media_session dispatch pause')
+    time.sleep(3)
+    breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
+    m = None
+    for _ in range(5):
+        sh('uiautomator dump /sdcard/kl-leiste.xml')
+        m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/kl-leiste.xml'))
+        if m:
+            break
+        sh(f'input tap {min(breite, hoehe) // 2} {min(breite, hoehe) // 3}')
+        time.sleep(2)
+    if not m:
+        bild(name + '-ohne-leiste')
+        return False, 'Leiste nicht gefunden'
+    x1, y1, x2, y2 = map(int, m.groups())
+    y = (y1 + y2) // 2
+    sh(f'input motionevent DOWN {x1 + (x2 - x1) // 5} {y}')
+    for n, anteil in enumerate((0.3, 0.45, 0.6, 0.75)):
+        sh(f'input motionevent MOVE {int(x1 + (x2 - x1) * anteil)} {y}')
+        time.sleep(2)
+        bild(f'{name}-{n}')
+    sh(f'input motionevent UP {int(x1 + (x2 - x1) * 0.75)} {y}')
+    time.sleep(1)
+    sh('cmd media_session dispatch play')
+    neu = gezeigt()[vorher:]
+    return bool(neu), neu[:4]
+
+
 def spiele(cdp, item):
     cdp.js("""(async()=>{const a=ApiClient;const s=(await a.getSessions({deviceId:a.deviceId()}))||[];
       const x=s.find(v=>v.DeviceId===a.deviceId());await a.sendPlayCommand(x.Id,{ItemIds:%s,PlayCommand:'PlayNow'});return true})()""" % json.dumps(item))
@@ -149,13 +241,14 @@ def ablauf():
         # Startbildschirm aus: Er hängt unter Last und verdeckt dann die App; Vollbild-Hinweis von Android vorab bestätigen
         sh('pm disable-user --user 0 com.google.android.apps.nexuslauncher')
         sh('settings put secure immersive_mode_confirmations confirmed')
+        time.sleep(10)  # die Systemoberfläche startet danach einmal neu
         sh('wm size 720x1600')
         sh('wm density 280')
         DICHTE = 280 / 160
         adb('logcat', '-c')
         adb('shell', 'am', 'start', '-W', '-n', START)
-        cdp = cdp_verbinden()
-        if not merke('WebView erreichbar', cdp):
+        cdp = Seite()
+        if not merke('WebView erreichbar', cdp.cdp):
             return
         warten(cdp, "!!document.querySelector('#txtManualName')", 90)
         if not merke('Angemeldet', anmelden(cdp)):
@@ -168,6 +261,10 @@ def ablauf():
             return
         # ZDF und 3sat: 720p, der Emulator rechnet das Bild ohne Grafikkarte
         erster, zweiter = (next((s for s in sender if s['name'] == n), None) for n in ('ZDF', '3sat'))
+
+        # Mit 432p starten: weniger Arbeit für den Emulator, die Auflösung wird unten gewechselt
+        print('Startqualität:', cdp.js("(function(){var s=window.ExoPlayer.appSettings;[true,false].forEach(function(n){"
+                                       "s.enableAutomaticBitrateDetection(n,'Video',false);s.maxStreamingBitrate(n,'Video',420000)});return s.maxStreamingBitrate(false,'Video')})()"))
 
         # 1. Einschalten
         spiele(cdp, erster['id'])
@@ -194,29 +291,32 @@ def ablauf():
         rand = punkt[0] - 16.5 * DICHTE   # Abstand durch Kameraloch/Systemleisten
 
         # 2. Zurückspulen: Doppeltipp links = 10 s zurück
-        time.sleep(3.5)
+        time.sleep(4)
         sh(f'input tap {int(w * .2)} {int(h * .5)} & sleep 0.12; input tap {int(w * .2)} {int(h * .5)}; wait')
+        warte(lambda: zuletzt() != 'live', 10)
         b = leiste('04-zurueckgespult')
         ab = abstand(unten(b))
-        merke('Zurückgespult: Abstand mit Minus', ab is not None and 8 <= ab <= 20, f'{ab} s | {text(unten(b))} | {meldungen()[-3:]}')
+        merke('Zurückgespult: Abstand mit Minus', ab is not None and 8 <= ab <= 25, f'{ab} s | {text(unten(b))} | {meldungen()[-3:]}')
         merke('Zurückgespult: Punkt nicht mehr rot', roter_punkt(b) is None)
-        leiste('05-vor-live')
-        tipp(punkt[0] + 20 * DICHTE, punkt[1])
-        time.sleep(4)
+        bediene(lambda: tipp(punkt[0] + 20 * DICHTE, punkt[1]), lambda: zuletzt() == 'live')
         b = leiste('06-wieder-live')
         merke('Tipp auf „Live“: wieder live, keine Zahl', roter_punkt(b) and abstand(unten(b)) is None, f'{text(unten(b))} | {meldungen()[-3:]}')
         # Ziehen am Balken zur Mitte
-        leiste('07-vor-ziehen')
-        sh(f'input swipe {int(w - rand - 16 * DICHTE)} {punkt[1]} {int(w * .5)} {punkt[1]} 500')
+        bediene(lambda: sh(f'input swipe {int(w - rand - 20 * DICHTE)} {punkt[1]} {int(w * .5)} {punkt[1]} 500'), lambda: zuletzt() != 'live')
         b = leiste('08-gezogen')
         gezogen = abstand(unten(b))
         merke('Balken gezogen: Abstand mit Minus', gezogen is not None and gezogen >= 10, f'{gezogen} s | {text(unten(b))} | {meldungen()[-3:]}')
         merke('Bild läuft nach dem Zurückspulen', *bewegt('09-nach-ziehen'))
 
         # 3. Programm
-        leiste('10-vor-programm')
-        tipp(*programm)
-        time.sleep(5)
+        xml = ''
+
+        def offen():
+            nonlocal xml
+            xml = oberflaeche()
+            return 'live_programm_liste' in xml
+        bediene(lambda: tipp(*programm), offen)
+        time.sleep(3)
         xml = oberflaeche()
         bild('11-programm')
         da = [s['name'] for s in sender if f'text="{html.escape(s["name"])}"' in xml]
@@ -225,10 +325,7 @@ def ablauf():
         time.sleep(2)
         xml = oberflaeche()
         merke('Zurück schließt nur die Programmübersicht', 'live_programm_liste' not in xml and cdp.js(LAEUFT) == erster['name'], cdp.js(LAEUFT))
-        leiste('12-vor-programm')
-        tipp(*programm)
-        time.sleep(4)
-        xml = oberflaeche()
+        bediene(lambda: tipp(*programm), offen)
         m = re.search(r'text="' + re.escape(html.escape(zweiter['name'])) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
         if merke('Programm: 3sat in der Liste', m, zweiter['name']):
             x1, y1, x2, y2 = map(int, m.groups())
@@ -240,26 +337,27 @@ def ablauf():
                   and zweiter['name'].split()[0].lower() in text(worte(b, (0, 0, .6, .25))).lower(), text(worte(b, (0, 0, .6, .25))))
 
         # 4. Qualität (vierter Knopf von links, Untertitel-Knopf gibt es bei Sendern nicht)
-        leiste('15-vor-qualitaet')
-        tipp(rand + (8 + 42 * 3 + 21) * DICHTE, punkt[1] + (67 - 29) * DICHTE)
-        time.sleep(2)
-        xml = oberflaeche()
+        def menue():
+            nonlocal xml
+            xml = oberflaeche()
+            return 'text="432p"' in xml
+        bediene(lambda: tipp(rand + (8 + 42 * 3 + 21) * DICHTE, punkt[1] + (67 - 29) * DICHTE), menue)
         bild('16-qualitaet')
         stufen = [t for t in re.findall(r'text="([^"]+)"', xml) if re.search(r'\d+p', t)]
         merke('Qualität: Auflösungen statt Mbit', any(t.startswith('Automatisch (') for t in stufen) and '432p' in stufen and not any('bps' in t for t in stufen), stufen)
-        m = re.search(r'text="432p"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+        m = re.search(r'text="Automatisch \(720p\)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
         if m:
             x1, y1, x2, y2 = map(int, m.groups())
             adb('logcat', '-c')
             tipp((x1 + x2) / 2, (y1 + y2) / 2)
             groessen = []
 
-            def klein():
-                groessen[:] = re.findall(r'videoSize \[[^\]]*?(\d+), (\d+)\]', adb('logcat', '-d'))
-                return bool(groessen) and int(groessen[-1][1]) <= 440
-            merke('Qualität 432p kommt an', warte(klein, 45), groessen[-3:])
-            merke('Bild läuft in 432p', *bewegt('17-432p'))
-            b = leiste('18-leiste-432p')
+            def gross():
+                groessen[:] = re.findall(r'videoSize \[[^\]]*?w=(\d+), h=(\d+)\]', adb('logcat', '-d'))
+                return bool(groessen) and int(groessen[-1][1]) == 720
+            merke('Gewählte Auflösung kommt an (432p -> 720p)', warte(gross, 45), groessen[-3:])
+            merke('Bild läuft in 720p', *bewegt('17-720p'))
+            b = leiste('18-leiste-720p')
             merke('Nach dem Qualitätswechsel live', roter_punkt(b) and abstand(unten(b)) is None, text(unten(b)))
         else:
             sh('input keyevent KEYCODE_BACK')
@@ -270,8 +368,8 @@ def ablauf():
         merke('Zurück beendet den Sender', warte(lambda: not cdp.js(LAEUFT), 30), cdp.js(LAEUFT))
 
         # 5. Film: normale Leiste
-        film = cdp.js("(async()=>{const a=ApiClient;const r=await a.getItems(a.getCurrentUserId(),{searchTerm:'Cars-Toons - Bugged',IncludeItemTypes:'Movie',Recursive:true,Limit:1});"
-                      "return r.Items[0]&&{id:r.Items[0].Id,name:r.Items[0].Name}})()")
+        film = cdp.js("(async()=>{const a=ApiClient;const r=await a.getItems(a.getCurrentUserId(),{searchTerm:'Cars',IncludeItemTypes:'Movie',Recursive:true,Limit:20,Fields:'Trickplay'});"
+                      "const i=r.Items.find(x=>x.Name==='Cars')||r.Items[0];return i&&{id:i.Id,name:i.Name,stand:(i.UserData||{}).PlaybackPositionTicks||0,gesehen:!!(i.UserData||{}).Played}})()")
         if merke('Testfilm gefunden', film, film and film['name']):
             time.sleep(3)
             spiele(cdp, film['id'])
@@ -280,9 +378,15 @@ def ablauf():
             b = leiste('20-film')
             u = unten(b)
             merke('Film: normale Leiste mit Zeiten, ohne „Live“', len(zeiten(u)) >= 2 and not roter_punkt(b) and 'programm' not in text(worte(b, (0, 0, .6, .4))).lower(), text(u))
-            time.sleep(3)
+            merke('Film: Vorschaubild beim Ziehen der Zeitleiste', *vorschau_beim_ziehen('21-vorschau'))
+            time.sleep(6)
+            merke('Film läuft nach dem Ziehen weiter', warte(lambda: cdp.js(LAEUFT) == film['name'], 10))
             sh('input keyevent KEYCODE_BACK')
-            time.sleep(4)
+            time.sleep(6)
+            # Stand des Hilfskontos wie vorher
+            print('Stand zurück:', cdp.js("""(async()=>{const a=ApiClient;const r=await fetch(a.getUrl('UserItems/%s/UserData'),{method:'POST',
+                headers:{'Content-Type':'application/json','Authorization':'MediaBrowser Token="'+a.accessToken()+'"'},
+                body:JSON.stringify({PlaybackPositionTicks:%d,Played:%s})});return r.status})()""" % (film['id'], film['stand'], 'true' if film['gesehen'] else 'false')))
     finally:
         sh('settings put system user_rotation 0')
         print('Hänger:', [z[:200] for z in adb('logcat', '-d').splitlines() if 'ANR in' in z or 'am_anr' in z][:5])

@@ -264,6 +264,39 @@ def herunterladen(cdp, titel, qualitaet_muster, bildname):
     return schritt(f"Download fertig ({titel['name']})", fertig, stand=stand, **({} if fertig else {'jobs': jobs_zustand()}))
 
 
+def vorschau_beim_ziehen(name):
+    """Film anhalten (Leiste bleibt dann stehen), Zeitleiste greifen und ziehen: (App hat Bilder gezeigt, Meldungen)"""
+    def gezeigt():
+        return [z.split('KinoLel Vorschaubilder: ', 1)[1].strip() for z in adb('logcat', '-d').splitlines() if 'KinoLel Vorschaubilder: Bild ' in z]
+    vorher = len(gezeigt())
+    sh('cmd media_session dispatch pause')
+    time.sleep(3)
+    breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
+    m = None
+    for _ in range(5):
+        sh('uiautomator dump /sdcard/kl-leiste.xml')
+        m = re.search(r'resource-id="[^"]*exo_progress"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/kl-leiste.xml'))
+        if m:
+            break
+        sh(f'input tap {min(breite, hoehe) // 2} {min(breite, hoehe) // 3}')
+        time.sleep(2)
+    if not m:
+        bild(name + '-ohne-leiste')
+        return False, 'Leiste nicht gefunden'
+    x1, y1, x2, y2 = map(int, m.groups())
+    y = (y1 + y2) // 2
+    sh(f'input motionevent DOWN {x1 + (x2 - x1) // 5} {y}')
+    for n, anteil in enumerate((0.3, 0.45, 0.6, 0.75)):
+        sh(f'input motionevent MOVE {int(x1 + (x2 - x1) * anteil)} {y}')
+        time.sleep(2)
+        bild(f'{name}-{n}')
+    sh(f'input motionevent UP {int(x1 + (x2 - x1) * 0.75)} {y}')
+    time.sleep(1)
+    sh('cmd media_session dispatch play')
+    neu = gezeigt()[vorher:]
+    return bool(neu), neu[:4]
+
+
 def abspielen_offline(name_muster, bildname):
     eintrag = finde(name_muster, None, 20)
     if not schritt(f'Download „{name_muster}“ in der Liste (offline)', eintrag):
@@ -283,6 +316,8 @@ def abspielen_offline(name_muster, bildname):
     z2, p2 = position()
     spielt = z2 == 3 or p2 > p1
     schritt(f'Offline-Wiedergabe läuft ({name_muster})', spielt)
+    da, meldung = vorschau_beim_ziehen(bildname + '-vorschau')
+    schritt(f'Offline: Vorschaubild beim Ziehen der Zeitleiste ({name_muster})', da, meldung=meldung)
     time.sleep(8)
     systemdialog_weg()                  # 31.12.2026: „Pixel Launcher isn't responding“ schluckte das Zurück
     sh('input keyevent KEYCODE_BACK')   # Player schließen -> Position wird gemerkt
