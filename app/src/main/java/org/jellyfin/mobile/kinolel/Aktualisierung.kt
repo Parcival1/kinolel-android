@@ -14,8 +14,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.BuildConfig
@@ -41,6 +43,7 @@ object Aktualisierung {
     // Lel 22.10.2026: bei jedem Öffnen/Zurückkehren prüfen (statt alle 6 Stunden), höchstens einmal pro Minute.
     // „Später“ unterdrückt dieselbe Version 4 Stunden lang.
     private const val MIN_ABSTAND_MS = 60_000L
+    private val WIEDERHOLEN_MS = listOf(5_000L, 15_000L, 30_000L)
     private const val SPAETER_MS = 4L * 60 * 60 * 1000
     /** Neueste Versionen aller KinoLel-Apps auf kinolel.de (stündlich aus den GitHub-Releases, CT 103 apps_links.py) */
     private const val APPS_LISTE = "https://kinolel.de/web/kinolel/apps.json"
@@ -58,7 +61,15 @@ object Aktualisierung {
             val jetzt = System.currentTimeMillis()
             if (!vonHand && jetzt - vorlieben.getLong("zuletzt", 0) < MIN_ABSTAND_MS) return@launch
 
-            val ergebnis = withContext(Dispatchers.IO) { runCatching { suchen() } }
+            var ergebnis = withContext(Dispatchers.IO) { runCatching { suchen() } }
+            // Beim Öffnen noch keine Verbindung (gerade aufgewacht oder gestartet): ein paar Mal nachfassen, sonst bliebe der
+            // Hinweis bis zum nächsten Öffnen aus (02.01.2027)
+            for (pause in if (vonHand) emptyList() else WIEDERHOLEN_MS) {
+                if (ergebnis.isSuccess || ausstehend != null) break
+                delay(pause)
+                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                ergebnis = withContext(Dispatchers.IO) { runCatching { suchen() } }
+            }
             if (activity.isFinishing || activity.isDestroyed || zeigt) return@launch
             // erst jetzt merken: Baut Android die Ansicht während der Abfrage neu auf, sucht die neue Ansicht selbst noch einmal
             // (31.12.2026: sonst ging der Hinweis verloren und die nächste Suche war 60 s gesperrt)
